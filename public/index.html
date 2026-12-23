@@ -1908,7 +1908,7 @@ const coatShader = own => sh => {
       float ffW = 0.0, ffRun = 0.0;
       if (uWetA.x + uWetA.y + uWetA.z + uWetA.w + uWetL > 0.004) { ffW = ffWet(vBindP);
         float st = ffN3(vec3(vBindP.x * 26.0, vBindP.y * 2.2 + uTime * 0.55, vBindP.z * 26.0)); ffRun = ffW * smoothstep(0.6, 0.8, st);        // water trailing down through the hair
-        diffuseColor.rgb *= 1.0 - ffW * (0.40 + 0.10 * ffN3(vBindP * vec3(60.0, 14.0, 60.0))) + 0.05 * ffRun; }
+        diffuseColor.rgb *= 1.0 - ffW * (0.47 + 0.10 * ffN3(vBindP * vec3(60.0, 14.0, 60.0))) + 0.05 * ffRun; }
       if (uSweat > 0.004) { float x = vBindP.x, y = vBindP.y;                                     // sweat shows first on the neck, behind the elbow, on the flanks and between the quarters
         float sw = (smoothstep(0.62, 0.95, x) * smoothstep(1.35, 1.55, y) + smoothstep(0.2, 0.06, abs(x - 0.42)) * smoothstep(1.5, 1.15, y) * smoothstep(0.8, 0.95, y) + 0.8 * smoothstep(0.16, 0.02, abs(x + 0.45)) * smoothstep(1.5, 1.2, y) * smoothstep(0.85, 1.0, y)) * (1.0 - vHair);
         sw = clamp(sw, 0.0, 1.0) * uSweat * (0.55 + 0.75 * ffTone); diffuseColor.rgb *= 1.0 - 0.36 * sw; ffW = max(ffW, 0.6 * sw); }`)
@@ -2189,7 +2189,7 @@ function buildHorse(def, cloth) {
   poseJockey(g.userData, 0, 0, 0, 0, 0, 0, 0, 0, 0);
   return g;
 }
-function disposeHorse(g) { /* geometries and materials are shared/cached — only the skeletons' bone textures are per-instance */
+function disposeHorse(g) { if (g.userData.coatU) horseCoat(g, true); /* geometries and materials are shared/cached — only the skeletons' bone textures are per-instance */
   [g.userData.mesh, g.userData.jk && g.userData.jk.mesh].forEach(m => { const s = m && m.skeleton; if (s && s.boneTexture) s.boneTexture.dispose(); }); }
 
 /* ---------- Gallop ----------
@@ -3021,7 +3021,7 @@ const audio = (() => {
   let hoofBudget = 0;
   return {
     ensure,
-    get on() { return !!ctx; },
+    get on() { return !!ctx; }, get ctx() { return ctx; }, get out() { return master; },
     commDuck(on, level) { duckT = on ? 1 : 0; if (on) commLvl = level || 1; },
     tick() { ensure(); burst(880, 0.12, 0.12, "sine"); },
     gate() {
@@ -3117,6 +3117,7 @@ const audio = (() => {
       const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.06, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0005, t + 0.18);
       o.connect(f).connect(g).connect(master); o.start(t); o.stop(t + 0.2);
     },
+    valve(on) { ensure(); if (!ctx) return; burst(on ? 900 : 620, 0.06, 0.10, "noise"); burst(on ? 2600 : 1500, on ? 0.35 : 0.22, 0.035, "noise"); },     // the tap and the nozzle's trigger
     shutter() { ensure(); burst(4200, 0.03, 0.12, "noise"); setTimeout(() => burst(2600, 0.05, 0.08, "noise"), 70); },
     whip(v) { ensure(); v = v == null ? 1 : v; burst(3200, 0.04, 0.14 * v, "noise"); burst(900, 0.05, 0.05 * v, "noise"); },
     check() { ensure(); burst(420, 0.12, 0.05, "noise"); burst(170, 0.18, 0.05, "triangle"); },
@@ -4655,6 +4656,7 @@ else boot();
 <script src="mp.js"></script>
 <script src="venues.js"></script>
 <script src="weatherfx.js"></script>
+<script src="sfx.js"></script>
 <script src="presentation.js"></script>
 <script src="stable3d.js"></script>
 <script src="scenes.js"></script>
@@ -4676,6 +4678,7 @@ else boot();
 <script src="farm-ambient.js"></script>
 <script src="farm-tasks.js"></script>
 <script src="farm-loop.js"></script>
+<script src="farm-wash.js"></script>
 <script src="farm-work.js"></script>
 <script src="farm-actors.js"></script>
 <script src="farm.js"></script>

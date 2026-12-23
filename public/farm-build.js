@@ -109,10 +109,10 @@ const FARMBUILD = (() => {
       bx(M.paint, 12.9, 1.0, zf + 0.06, 14.1, 2.0, zf + 0.11, COL.white); bx(M.glass, 13.0, 1.1, zf + 0.115, 14.0, 1.9, zf + 0.125, 0x35505a); bx(M.wood, 12.9, 1.46, zf + 0.115, 14.1, 1.5, zf + 0.15, COL.white);
       sign("TACK ROOM", "", 11.5, 2.5, zf + 0.16, 1.2, 0.34, 0, "#2b3f33");
       // wash bay: concrete falls to a drain, hose reel, wash rail with tie rings, rubber matting
-      bx(M.concrete, x0, 0, zb, -10.05, 0.1, zf, 0xbfbdb5, { tile: 1.8 }); bx(M.steel, -13.0, 0.1, -24.4, -12.0, 0.115, -24.0, COL.black);
-      bx(M.steel, x0 + 0.06, 0.9, -25.0, x0 + 0.5, 1.0, -22.8, COL.steel); bx(M.wood, x0 + 0.06, 0.0, -25.0, x0 + 0.5, 1.0, -24.9, 0x6b5238);
-      B.cyl(M.paint, -13.7, 1.35, zb + 0.06, 0.26, 0.12, 0x2f6f8f, 14); for (const wx of [-13.4, -12.2, -11.0]) bx(M.steel, wx - 0.05, 1.0, zb + 0.02, wx + 0.05, 1.1, zb + 0.17, COL.galv);
-      bx(M.rubber, -13.5, 0.1, -25.8, -10.5, 0.16, -23.0, COL.rubber); bx(M.wood, x0, 2.2, zb, -10.05, 2.28, zf - 0.02, 0x6b5238, { grain: true });
+      bx(M.concrete, x0, 0, zb, -10.05, 0.1, zf, 0xbfbdb5, { tile: 1.8 }); bx(M.steel, -12.9, 0.1, -22.96, -10.9, 0.104, -22.74, COL.black); for (let k = 0; k < 20; k++) bx(M.steel, -12.86 + k * 0.1, 0.104, -22.95, -12.83 + k * 0.1, 0.112, -22.75, COL.steel);
+      bx(M.steel, x0 + 0.46, 0.98, -25.6, x0 + 0.52, 1.04, -23.3, COL.steel); for (const rz of [-25.58, -24.45, -23.33]) { bx(M.steel, x0 + 0.465, 0.0, rz - 0.025, x0 + 0.515, 0.98, rz + 0.025, COL.steel); bx(M.steel, x0, 0.985, rz - 0.02, x0 + 0.47, 1.025, rz + 0.02, COL.steel); }
+      for (const wx of [-13.4, -12.2, -11.0]) bx(M.steel, wx - 0.05, 1.0, zb + 0.02, wx + 0.05, 1.1, zb + 0.17, COL.galv);
+      bx(M.rubber, -13.5, 0.1, -25.8, -10.5, 0.16, -23.0, COL.rubber); for (const rz of [-26.2, -25.2, -24.2, -23.2]) bx(M.wood, x0, 2.78, rz - 0.05, -10.05, 2.9, rz + 0.05, 0x6b5238, { grain: true });
       sign("WASH BAY", "", -12.3, 2.55, zf + 0.05, 1.3, 0.34, 0, "#2b3f33");
     };
     // ============================================================ FARMHOUSE
@@ -326,7 +326,7 @@ const FARMBUILD = (() => {
       for (const [lx, lz] of [[-12, -12], [12, -12], [0, 6.3]]) { bx(M.steel, lx - 0.05, 0, lz - 0.05, lx + 0.05, 3.6, lz + 0.05, COL.steel); bx(M.steel, lx - 0.25, 3.6, lz - 0.25, lx + 0.25, 3.72, lz + 0.25, COL.steel); bx(M.paint, lx - 0.16, 3.4, lz - 0.16, lx + 0.16, 3.6, lz + 0.16, 0xe8dcb8); }
       // barrow, hay bales and feed bins along the verandah, buckets
       bx(M.steel, 12.0, 0.35, -17.8, 12.7, 0.55, -16.6, 0x2f6f8f); bx(M.wood, 11.2, 0.4, -17.5, 12.0, 0.46, -17.4, 0x6b5238); bx(M.wood, 11.2, 0.4, -17.0, 12.0, 0.46, -16.9, 0x6b5238); cylAxis(M.rubber, 12.8, 0.18, -17.2, 0.18, 0.08, "z", COL.rubber, 10);
-      for (let y = 0; y < 2; y++) for (let ix = 0; ix < 3; ix++) bx(M.straw, -13.7 + ix * 1.0, 0.13 + y * 0.46, -20.4, -12.8 + ix * 1.0, 0.13 + (y + 1) * 0.46 - 0.02, -19.9, jit(COL.straw, 0.3, ix + y * 9), { tile: 0.9 });
+      for (let y = 0; y < 2; y++) for (let ix = 0; ix < 3; ix++) bx(M.straw, 12.3 + ix * 0.72, 0.13 + y * 0.46, -22.08, 12.98 + ix * 0.72, 0.13 + (y + 1) * 0.46 - 0.02, -21.6, jit(COL.straw, 0.3, ix + y * 9), { tile: 0.9 });
       // sign arch at the south of the courtyard
       const az = 7.9;
       for (const sx of [-3.4, 3.4]) { bx(M.wood, sx - 0.16, 0, az - 0.16, sx + 0.16, 3.7, az + 0.16, 0x6b5238, { grain: true }); colBox(sx - 0.25, az - 0.25, sx + 0.25, az + 0.25); }

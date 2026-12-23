@@ -92,9 +92,13 @@ const FARMWORK = (() => {
     } else if (j.stage === 7) {                                                                // led to the wash bay
       const done = k.walk(j, dt, 1.6); k.placeWorker(j, dt); k.trail(j, dt); steamStep(j, dt, 0.7); if (done || j.t > 40) { j.stage = 8; j.t = 0; }
     } else if (j.stage === 8) {                                                                // washed by the hand
-      const w = j.w; g.position.x += (WASH.x - g.position.x) * Math.min(1, dt * 2); g.position.z += (WASH.z - 0.2 - g.position.z) * Math.min(1, dt * 2); g.rotation.y += (-Math.PI / 2 - g.rotation.y) * Math.min(1, dt * 2); animateHorse(g, 0, 0, 0, 0, 0, 0, dt, null);
-      if (w) { w.x += (WASH.x + 1.3 - w.x) * Math.min(1, dt * 3); w.z += (WASH.z + 1.4 - w.z) * Math.min(1, dt * 3); w.face += (0.6 - w.face) * Math.min(1, dt * 4); FARMPEOPLE.act(w.fig, "brush"); k.placeWorker(j, dt); k.dropRope(j); }
-      steamStep(j, dt, clamp01(j.t / 9) * 0.9); if (j.t > 9) { steamOn(j, false); j.stage = 9; j.t = 0; if (w) { FARMPEOPLE.act(w.fig, "lead"); j.path = k.route([w.x, w.z], k.frontOf(i)); j.pi = 0; } }
+      const w = j.w; if (!w) { animateHorse(g, 0, 0, 0, 0, 0, 0, dt, null); if (j.t > 9) { steamOn(j, false); j.stage = 9; j.t = 0; } }
+      else {
+        if (!j.ws) { if (FARMWASH.busy) { w.sp = j.sp = 0; k.placeWorker(j, dt); k.trail(j, dt); j.t = 0; return; } k.dropRope(j); if (!FARMWASH.start({ g, hid: j.hid, who: w, fig: w.fig, player: false })) { j.stage = 9; j.t = 0; j.path = k.route([w.x, w.z], k.frontOf(i)); j.pi = 0; return; } j.ws = { r: 0, p: 0 }; }
+        const st = FARMWASH.phase; if (st === "wash") { FARMWASH.region(j.ws.r); FARMWASH.spray(true); if (FARMWASH.contact) j.ws.p += dt / 2.2; FARMWASH.progress((j.ws.r + j.ws.p) / 5); if (j.ws.p >= 1) { j.ws.p = 0; if (++j.ws.r >= 5) FARMWASH.finish({ shake: true }); } }
+        const ph = FARMWASH.step(dt); steamStep(j, dt, clamp01(j.t / 9) * 0.9); if (j.t > 9) steamOn(j, false);
+        if (ph === "gone") { j.ws = null; steamOn(j, false); j.stage = 9; j.t = 0; j.sp = 0; FARMPEOPLE.act(w.fig, "lead"); j.path = k.route([w.x, w.z], k.frontOf(i)); j.pi = 0; }
+      }
     } else if (j.stage === 9) {                                                                // back to the box
       if (j.w) { const done = k.walk(j, dt, 1.6); k.placeWorker(j, dt); k.trail(j, dt); if (done || j.t > 40) { j.stage = 10; j.t = 0; j.from = [g.position.x, g.position.z]; k.doorOf(i, true); } } else { j.stage = 10; j.t = 0; j.from = [g.position.x, g.position.z]; k.doorOf(i, true); }
     } else if (j.stage === 10) {
@@ -111,13 +115,14 @@ const FARMWORK = (() => {
     if (j.wt > 24) { walker.spin = 0; j.stage = 7; j.t = 0; j.wk = false; j.wst = 0; FARMPEOPLE.act(w.fig, "lead"); j.path = k.route([w.x, w.z], [g.position.x, g.position.z]); j.path = j.path.concat(k.route([g.position.x, g.position.z], [WASH.x + 0.6, WASH.z + 1.6]).slice(1)); j.pi = 0; j.hsp = 0; j.lf = 0; }
   }
   function end(j, ok) {
+    if (j.ws) { j.ws = null; FARMWASH.abort(); }
     jobs = jobs.filter(x => x !== j); steamOn(j, false); const g = j.g; K().doorOf(j.i, false); K().dropRope(j); rider(g, false);
     if (j.w) { const w = j.w; w.job = null; w.mode = "walk"; w.t = 2; w.ri = (w.ri || 0) + 1; FARMPEOPLE.act(w.fig, null); w.sp = 0; j.w = null; }
     if (ok) { try { FARMCARE.untake(g); } catch (e) {} g.userData.out = false; if (j.sec) lastWork[j.hid] = { day: CAREER.data.day, sec: j.sec, int: j.int }; FARMACTORS.noteBox(j.hid); }
   }
   // snapping (entering, skipping): drop the job and put the horse in its box
-  function clear() { for (const j of jobs.slice()) { steamOn(j, false); K().dropRope(j); K().doorOf(j.i, false); rider(j.g, false); if (j.w) { const w = j.w; w.job = null; w.mode = "walk"; w.t = 2; FARMPEOPLE.act(w.fig, null); } try { FARMCARE.untake(j.g); } catch (e) {} j.g.userData.out = false; } jobs = []; }
-  function stop(hid) { const j = find(hid); if (!j) return; jobs = jobs.filter(x => x !== j); steamOn(j, false); K().dropRope(j); K().doorOf(j.i, false); rider(j.g, false); if (j.w) { const w = j.w; w.job = null; w.mode = "walk"; w.t = 2; FARMPEOPLE.act(w.fig, null); } try { FARMCARE.untake(j.g); } catch (e) {} j.g.userData.out = false; }
+  function clear() { for (const j of jobs.slice()) { if (j.ws) { j.ws = null; FARMWASH.abort(); } steamOn(j, false); K().dropRope(j); K().doorOf(j.i, false); rider(j.g, false); if (j.w) { const w = j.w; w.job = null; w.mode = "walk"; w.t = 2; FARMPEOPLE.act(w.fig, null); } try { FARMCARE.untake(j.g); } catch (e) {} j.g.userData.out = false; } jobs = []; }
+  function stop(hid) { const j = find(hid); if (!j) return; if (j.ws) { j.ws = null; FARMWASH.abort(); } jobs = jobs.filter(x => x !== j); steamOn(j, false); K().dropRope(j); K().doorOf(j.i, false); rider(j.g, false); if (j.w) { const w = j.w; w.job = null; w.mode = "walk"; w.t = 2; FARMPEOPLE.act(w.fig, null); } try { FARMCARE.untake(j.g); } catch (e) {} j.g.userData.out = false; }
 
   function init(ctx) { F = ctx; }
   function enter() { jobs = []; D0 = null; try { buildWalker(); } catch (e) { console.error(e); } }

@@ -50,7 +50,7 @@ const FARM = (() => {
     applyAtmosphere(true);
     fig = FARMPEOPLE.make(appearance()); fig.root.visible = false; fscene.add(fig.root); fig.root.traverse(o => { if (o.isMesh) { o.castShadow = true; } });
     buildHud();
-    FARMCARE.init(ctx); FARMTASKS.init(ctx); FARMAMBIENT.init(ctx); FARMLOOP.init(ctx); FARMACTORS.init(ctx); FARMDAY.init(ctx); FARMTRAIN.init(ctx); FARMLIFE.init(ctx); guide = FARMNAV.guide(fscene, world.heightAt);
+    FARMCARE.init(ctx); FARMTASKS.init(ctx); FARMAMBIENT.init(ctx); FARMLOOP.init(ctx); FARMACTORS.init(ctx); FARMDAY.init(ctx); FARMTRAIN.init(ctx); FARMLIFE.init(ctx); FARMWASH.init(ctx); guide = FARMNAV.guide(fscene, world.heightAt);
   }
   function ensureHouse() {
     if (iworld) return;
@@ -482,12 +482,13 @@ const FARM = (() => {
         if (person === 1) P.face = CAM.yaw; else { const want = Math.atan2(dx, -dz); let d = want - P.face; d = Math.atan2(Math.sin(d), Math.cos(d)); P.face += d * Math.min(1, dt * 10); }
       } else if (person === 1) P.face = CAM.yaw;
     } else { P.speed += (0 - P.speed) * Math.min(1, dt * 9); P.moving = false; }
-    collide(); const gy = place === "in" ? 0 : world.heightAt(P.x, P.z); P.y += (gy - P.y) * Math.min(1, dt * 14); if (Math.abs(gy - P.y) > 1) P.y = gy;
-    if (!paused) { FARMCARE.frame(dt); FARMLOOP.frame(dt); FARMDAY.frame(dt); FARMLIFE.frame(dt); try { FARMACTORS.frame(dt); } catch (e) { console.error(e); } try { FARMAMBIENT.frame(dt); } catch (e) { console.error(e); } try { FARMTASKS.frame(dt); } catch (e) { console.error(e); } }
+    if (!FARMWASH.player) collide(); const gy = place === "in" ? 0 : world.heightAt(P.x, P.z); P.y += (gy - P.y) * Math.min(1, dt * 14); if (Math.abs(gy - P.y) > 1) P.y = gy;
+    if (!paused) { FARMWASH.pre(); FARMWASH.frame(dt); FARMCARE.frame(dt); FARMLOOP.frame(dt); FARMDAY.frame(dt); FARMLIFE.frame(dt); try { FARMACTORS.frame(dt); } catch (e) { console.error(e); } try { FARMAMBIENT.frame(dt); } catch (e) { console.error(e); } try { FARMTASKS.frame(dt); } catch (e) { console.error(e); } }
     { let df = P.face - lastFace; df = Math.atan2(Math.sin(df), Math.cos(df)); lastFace = P.face; turnRate += (df / Math.max(dt, 1e-3) - turnRate) * Math.min(1, dt * 10); }
     const wantAct = FARMCARE.led && !busy ? "lead" : null; if (!busy && (fig.action ? fig.action.name : null) !== wantAct && !FARMCARE.busy) FARMPEOPLE.act(fig, wantAct);
     if (!FARMCARE.busy && !FARMDAY.active) FARMPEOPLE.pose(fig, dt, P.speed, turnRate);
     fig.root.visible = !hideFigure && (CINE.on || (!VIEW.on && person === 3 && !(CAM.cur < 1.0 && camReady))); fig.root.position.set(P.x, P.y, P.z); fig.root.rotation.y = Math.PI - P.face;
+    if (!paused && place === "out") { try { FARMWASH.late(dt); } catch (e) { console.error(e); } }
     if (cross) cross.hidden = !(person === 1 && !frozen && !VIEW.on);
     if (panel === "wardrobe" && place === "in") {                      // the wardrobe: the camera swings round to show the character
       const fx = Math.sin(P.face), fz = -Math.cos(P.face), cx = P.x - fx * 2.5 + fz * 0.7, cz = P.z - fz * 2.5 - fx * 0.7, k = Math.min(1, dt * 5);
@@ -576,7 +577,7 @@ const FARM = (() => {
     if (!built) return true;
     stopShowcase(); active = false; try { FARMCARE.leave(); } catch (e) {} unstand();
     if (farmRain) { try { farmRain.geometry.dispose(); farmRain.material.dispose(); } catch (e) {} farmRain = null; } farmP = null; farmDay = -1;
-    if (guide) { guide.dispose(); guide = null; } try { WEATHERFX.farmDispose(); FARMTASKS.dispose(); FARMAMBIENT.dispose(); FARMLOOP.dispose(); FARMACTORS.dispose(); FARMLIFE.dispose(); FARMCARE.dispose(); FARMTRAIN.dispose(); } catch (e) {}
+    if (guide) { guide.dispose(); guide = null; } try { WEATHERFX.farmDispose(); FARMTASKS.dispose(); FARMAMBIENT.dispose(); FARMLOOP.dispose(); FARMWASH.dispose(); FARMACTORS.dispose(); FARMLIFE.dispose(); FARMCARE.dispose(); FARMTRAIN.dispose(); } catch (e) {}
     if (iworld) { iworld.dispose(); iworld = null; iscene = null; }
     world.dispose(); for (const g of own.geo) g.dispose(); for (const m of own.mat) m.dispose(); own.geo = []; own.mat = [];
     if (fig) { FARMPEOPLE.dispose(fig); fig = null; }

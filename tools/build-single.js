@@ -22,6 +22,9 @@ swap('<script src="gfx.js"></script>', inline('gfx.js'));
 swap('<script src="mp.js"></script>', inline('mp.js'));
 swap('<script src="venues.js"></script>', inline('venues.js'));
 swap('<script src="weatherfx.js"></script>', inline('weatherfx.js'));
+// recorded sound effects (~0.5 MB of MP3, base64)
+{ const dir = path.join(pub, 'assets', 'audio', 'sfx'), data = {}; for (const f of fs.readdirSync(dir)) if (/\.mp3$/.test(f)) data[f.replace('.mp3', '')] = fs.readFileSync(path.join(dir, f)).toString('base64');
+  swap('<script src="sfx.js"></script>', '<script>window.__FF_SFX = ' + JSON.stringify(data) + ';</script>\n' + inline('sfx.js')); }
 swap('<script src="presentation.js"></script>', inline('presentation.js'));
 swap('<script src="stable3d.js"></script>', inline('stable3d.js'));
 swap('<script src="scenes.js"></script>', inline('scenes.js'));
@@ -33,7 +36,7 @@ swap('<script src="farm-people.js"></script>', inline('farm-people.js'));
 swap('<script src="farm-house.js"></script>', inline('farm-house.js'));
 swap('<script src="farm-ui.js"></script>', inline('farm-ui.js'));
 swap('<script src="farm-trip.js"></script>', inline('farm-trip.js'));
-for (const f of ['farm-nav', 'farm-care', 'farm-drive', 'farm-train', 'farm-day', 'farm-life', 'farm-idle', 'farm-ambient', 'farm-tasks', 'farm-loop', 'farm-work', 'farm-actors']) swap('<script src="' + f + '.js"></script>', inline(f + '.js'));
+for (const f of ['farm-nav', 'farm-care', 'farm-drive', 'farm-train', 'farm-day', 'farm-life', 'farm-idle', 'farm-ambient', 'farm-tasks', 'farm-loop', 'farm-wash', 'farm-work', 'farm-actors']) swap('<script src="' + f + '.js"></script>', inline(f + '.js'));
 swap('<script src="farm.js"></script>', inline('farm.js'));
 swap('<script src="career-core.js"></script>', inline('career-core.js'));
 swap('<script src="career.js"></script>', inline('career.js'));

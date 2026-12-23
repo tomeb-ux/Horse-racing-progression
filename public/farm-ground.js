@@ -175,6 +175,7 @@ const FARMGROUND = (() => {
     along(-65, -14, -37, -14, 30, 1.2); along(-65, 10, -37, 10, 30, 1.2); along(-65, -14, -65, 10, 24, 1.2); along(-14.6, -27.6, 14.6, -27.6, 50, 1.2); along(-14.6, -27.6, -14.6, -22, 12, 1.0); along(14.6, -27.6, 14.6, -22, 12, 1.0);
     along(24, -32.5, 38, -32.5, 26, 1.2); along(112, -82, 112, 82, 70, 1.4); along(-112, -82, -112, 82, 70, 1.4); along(-112, 82, 112, 82, 80, 1.4); along(-112, -82, 112, -82, 80, 1.4);
     for (let i = 0; i < 330; i++) { const x = (rnd() - 0.5) * 224, z = (rnd() - 0.5) * 164; if (blocked(x, z, -1) && rnd() < 0.85) continue; tufts.push({ x, z, s: 0.7 + rnd() * 1.2 }); }
+    for (let i = tufts.length - 1; i >= 0; i--) { const t = tufts[i]; if (t.x > -15 && t.x < 15 && t.z > -27.05 && t.z < -18.2) tufts.splice(i, 1); }          // nothing grows through the stable floor
     for (const t of tufts) { const ln = 0.4 + 0.6 * hash(Math.round(t.x * 3), Math.round(t.z * 3), 21); t.tint = new THREE.Color().setRGB(0.52 + 0.4 * ln, 0.56 + 0.3 * ln, 0.34 + 0.16 * ln).convertSRGBToLinear(); t.s *= 0.72; }
     veg.push(...scatter(scene, tufts, tg, null, tm, { cell: 90, pad: 4, sink: 0.04, shadow: false, receive: false }).map(c => Object.assign(c, { far: 75, near: 1e9, shadowOk: false })));
     return {

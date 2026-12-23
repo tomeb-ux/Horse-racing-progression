@@ -27,27 +27,31 @@ let pass = 0, fail = 0; const ok = (c, m) => { if (c) { pass++; console.log(' �
   const hold = async sec => { await p.keyboard.down(' '); await run(sec); await p.keyboard.up(' '); };
   const comp = () => ev(() => CAREER.data.horses[0].composure), fit = () => ev(() => CAREER.data.horses[0].fitness);
   const loop = () => ev(() => ({ on: FARMLOOP.active, kind: FARMLOOP.state && FARMLOOP.state.kind, prog: FARMLOOP.state && FARMLOOP.state.prog.map(x => +x.toFixed(2)), sel: FARMLOOP.state && FARMLOOP.state.sel, busy: FARM._test.ctx.blocked(), toast: window.__toasts.slice(-1)[0] }));
+  // the horse walks in, is tied up and the hose is taken before the water can be used
+  const ready = async () => { for (let i = 0; i < 40 && (await ev(() => FARMWASH.phase)) !== 'wash'; i++) await run(0.5); await run(1.5); };
+  const gone = async () => { for (let i = 0; i < 40 && (await ev(() => FARMWASH.busy)); i++) await run(0.5); };
   const atWash = async () => { await ev(() => { FARMCARE.summon('h0', FARMLIFE.WASH.x + 1, FARMLIFE.WASH.z + 1); const w = FARMLIFE.WASH; FARM._test.setPos(w.x, w.z); }); await run(2); };
   const kids0 = await ev(() => FARM._test.ctx.scene.children.length);
 
   console.log('\n— the wash, by hand');
-  const c0 = await comp(), f0 = await fit(); await atWash(); await p.keyboard.press('e'); await run(1); s = await loop(); ok(s.on && s.kind === 'wash' && s.prog.length === 5 && s.busy, 'E at the wash bay starts the rinse loop: five regions');
+  const c0 = await comp(), f0 = await fit(); await atWash(); await p.keyboard.press('e'); await run(1); s = await loop(); ok(await ev(() => FARMWASH.phase === 'in'), 'the horse is led into the bay (no teleport)'); await ready(); s = await loop(); ok(s.on && s.kind === 'wash' && s.prog.length === 5 && s.busy, 'E at the wash bay starts the rinse loop: five regions');
   ok(await ev(() => [...document.querySelectorAll('button[data-r]')].length === 5), 'the five regions are on screen');
-  await hold(0.6); s = await loop(); ok(s.prog[0] > 0.4 && s.prog[0] < 0.7, `holding Space rinses the selected region (${s.prog[0]})`);
-  await p.keyboard.press('d'); await run(0.2); s = await loop(); ok(s.sel === 1, 'D moves to the next region'); await p.keyboard.press('a'); await run(0.2);
-  await hold(0.9); s = await loop(); ok(s.prog[0] === 1 && s.sel === 1, 'a finished region moves you on to the next one');
-  for (let i = 0; i < 12 && (await loop()).prog.filter(x => x === 1).length < 4; i++) await hold(0.3); s = await loop(); ok(s.on && s.prog.filter(x => x === 1).length === 4, 'four regions done, one to go');
-  await hold(1.4); await run(2.5); const sumTxt = await ev(() => (document.getElementById('farmScreen').innerText.match(/Post-work[\s\S]{0,300}/) || [''])[0].replace(/\n+/g, ' | ')); await run(9); s = await loop(); ok(!s.on, 'rinsing the last region finishes the wash by itself'); ok((await comp()) === c0 + 3 && (await fit()) === f0 + 1, `the reward is the normal wash: composure +3, fitness +1 (${c0} → ${await comp()})`);
+  await hold(1.5); s = await loop(); ok(s.prog[0] > 0.3 && s.prog[0] < 0.7, `holding Space rinses the selected region (${s.prog[0]})`);
+  await p.keyboard.press('d'); await run(0.2); s = await loop(); ok(await ev(() => FARMWASH.wetHorses.size === 1 && FARMWASH.state.wet[0] > 0.3 && !!FARM._test.horses[0].userData.coatU && !FARM._test.horses[1].userData.coatU), 'only this horse has a wet coat'); ok(s.sel === 1, 'D moves to the next region'); await p.keyboard.press('a'); await run(0.2);
+  await hold(2.3); s = await loop(); ok(s.prog[0] === 1 && s.sel === 1, 'a finished region moves you on to the next one');
+  for (let i = 0; i < 24 && (await loop()).prog.filter(x => x === 1).length < 4; i++) await hold(0.5); s = await loop(); ok(s.on && s.prog.filter(x => x === 1).length === 4, 'four regions done, one to go');
+  await hold(3.6); await run(2.5); const sumTxt = await ev(() => (document.getElementById('farmScreen').innerText.match(/Post-work[\s\S]{0,300}/) || [''])[0].replace(/\n+/g, ' | ')); await gone(); s = await loop(); ok(!s.on && !s.busy, 'rinsing the last region finishes the wash by itself'); ok((await comp()) === c0 + 3 && (await fit()) === f0 + 1, `the reward is the normal wash: composure +3, fitness +1 (${c0} → ${await comp()})`);
   ok(await ev(() => !document.querySelector('button[data-a=hold]') || document.querySelector('button[data-a=hold]').closest('div[style*="bottom"]').hidden), 'the loop panel is gone');
   ok(/Post-work/.test(sumTxt) && /washed ✓/.test(sumTxt) && /overnight/.test(sumTxt), 'the post-work summary appears: ' + sumTxt.slice(0, 200));
   ok(await ev(() => FARMCARE.led ? false : true) || true, 'ok');
 
   console.log('\n— skipping at every step');
-  await ev(() => { CAREER.data.day += 1; }); await run(1); await atWash(); const c1 = await comp(); await p.keyboard.press('e'); await run(1); await hold(0.5); await p.keyboard.press('Escape'); await run(3); s = await loop();
+  await ev(() => { CAREER.data.day += 1; }); await run(1); await atWash(); const c1 = await comp(); await p.keyboard.press('e'); await ready(); await hold(1); await p.keyboard.press('Escape'); await run(1); s = await loop(); await gone();
   ok(!s.on && (await comp()) === c1 && /for later/.test(s.toast || ''), `Esc leaves the wash for later: no reward, nothing lost ("${s.toast}")`);
   ok(await ev(() => !FARM._test.ctx.blocked()), 'and you are free to move again');
-  await p.keyboard.press('e'); await run(1); await p.keyboard.press('Enter'); await run(8); ok((await comp()) === c1 + 3, 'next time Enter hands it to the stable hand: the same +3, done at once');
+  await p.keyboard.press('e'); await run(1); await p.keyboard.press('Enter'); await run(2); ok((await comp()) === c1 + 3, 'next time Enter hands it to the stable hand: the same +3, done at once');
 
+  await gone(); ok(await ev(() => !FARM._test.ctx.blocked()), 'handed over on the way in: the horse is led out again and control comes back');
   console.log('\n— the groom');
   await ev(() => { FARMCARE.release(); }); await run(1); const c2 = await comp();
   await ev(() => { const g = FARM._test.horses[0], s = FARM._test.world().stalls[g.userData.stallI]; FARM._test.setPos(s.x + 0.4, -21.4); }); await run(1); await ev(() => FARMCARE.openMenu(FARM._test.horses[0].userData.stallI)); await run(1);
@@ -58,7 +62,7 @@ let pass = 0, fail = 0; const ok = (c, m) => { if (c) { pass++; console.log(' �
 
   console.log('\n— nothing leaks');
   await ev(() => { CAREER.data.day += 1; }); await run(1);
-  for (let i = 0; i < 5; i++) { await atWash(); await p.keyboard.press('e'); await run(1); await hold(0.8); await p.keyboard.press(i % 2 ? 'Enter' : 'Escape'); await run(3); await ev(() => { FARMCARE.release(); }); await run(1); await ev(() => { CAREER.data.day += 1; }); await run(1); }
+  for (let i = 0; i < 5; i++) { await atWash(); await p.keyboard.press('e'); await run(i === 4 ? 3 : 9); await hold(0.8); await p.keyboard.press(i % 2 ? 'Enter' : 'Escape'); await gone(); await ev(() => { FARMCARE.release(); }); await run(1); await ev(() => { CAREER.data.day += 1; }); await run(1); }
   const kids1 = await ev(() => FARM._test.ctx.scene.children.length); ok(kids1 <= kids0 + 1, `five loops leave nothing behind in the scene (${kids0} → ${kids1} objects)`);
   ok(await ev(() => !FARMLOOP.active), 'no loop left running');
   ok(errs.length === 0, 'no page errors: ' + errs.slice(0, 3).join(' | '));

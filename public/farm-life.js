@@ -26,9 +26,9 @@ const FARMLIFE = (() => {
     let booked = null; try { const b = CAREER.booking(); booked = b && b.hid; } catch (e) {}
     const t = care();
     for (const g of F.horses) { const hid = g.userData.hid; if (hid in t && hid !== booked) place(g, t[hid]); else if (hid in t) setTurnout(hid, null); }
-    buildStaff(); buildUpgrades();
+    buildStaff(); buildUpgrades(); FARMWASH.enter();
   }
-  function leave() { for (const n of npcs) { try { F.scene.remove(n.fig.root); FARMPEOPLE.dispose(n.fig); } catch (e) {} } npcs = []; out = {}; anim = null; disposeUpgrades(); }
+  function leave() { for (const n of npcs) { try { F.scene.remove(n.fig.root); FARMPEOPLE.dispose(n.fig); } catch (e) {} } npcs = []; out = {}; anim = null; try { FARMWASH.leave(); } catch (e) {} disposeUpgrades(); }
   function dispose() { leave(); F = null; }
 
   // ---------------------------------------------------------------- paddocks
@@ -65,7 +65,7 @@ const FARMLIFE = (() => {
     for (let k = 0; k < 3; k++) { const P = padInfo(k), here = Object.keys(out).filter(h => out[h].k === k);
       if (led && !isOut(led.hid)) pts.push({ id: "pad:out", k, x: P.gate.x, z: P.gate.z, r: 3.2, text: `E — Turn ${nm(led.hid)} out into the ${P.name.toLowerCase()}` });
       else if (!led && here.length) pts.push({ id: "pad:in", k, hid: here[0], x: P.gate.x, z: P.gate.z, r: 3.2, text: `E — Bring ${nm(here[0])} in from the ${P.name.toLowerCase()}` }); }
-    if (led) pts.push({ id: "wash", x: WASH.x, z: WASH.z, r: 3.0, text: `E — Wash ${nm(led.hid)} in the wash bay` });
+    if (led) pts.push({ id: "wash", x: WASH.x, z: WASH.z, r: 3.0, text: FARMWASH.busy ? "Wash bay in use — a stable hand is nearly done" : `E — Wash ${nm(led.hid)} in the wash bay` });
     return pts;
   }
   const nm = hid => { try { return CAREER.data.horses.find(h => h.id === hid).name; } catch (e) { return "the horse"; } };
@@ -81,11 +81,11 @@ const FARMLIFE = (() => {
     FARMPEOPLE.act(F.fig, null);
   }
   function bringIn(hid) { const o = out[hid]; if (!o) return; try { FARMIDLE.reset(o.g); } catch (e) {} try { FARMACTORS.noteManual(hid); } catch (e) {} const g = o.g, P = padInfo(o.k); delete out[hid]; g.userData.out = false; setTurnout(hid, null); g.position.set(P.gate.x, F.heightAt(P.gate.x, P.gate.z), P.gate.z); g.rotation.y = Math.PI / 2; FARMCARE.adopt(g, hid); F.toast(nm(hid) + " is on the lead", "info", 2); F.refreshObjective(); }
+  // the wash (farm-wash.js does the walk in, the hose, the water and the walk out; farm-loop.js is the task on screen)
   function wash() {
-    const L2 = FARMCARE.led; if (!L2 || anim) return; const g = L2.g; FARMCARE.freeze(true); F.setBusy(true); washHorse = g;
-    anim = { kind: "wash", g, t: 0, hid: L2.hid, x0: g.position.x, z0: g.position.z, px0: F.P.x, pz0: F.P.z, loop: true, res: null };
-    try { const A0 = anim; FARMLOOP.begin({ kind: "wash", g, hid: L2.hid, name: nm(L2.hid), onEnd: r => { A0.res = r; } }) || (A0.loop = false); } catch (e) { anim.loop = false; }
-    FARMPEOPLE.act(F.fig, "brush"); F.fig.root.visible = true; F.cineCam.set([WASH.x + 3.6, 1.9, WASH.z + 2.2], [WASH.x, 1.3, WASH.z - 1.2], 54, 4);
+    const L2 = FARMCARE.led; if (!L2 || anim) return; const g = L2.g; if (FARMWASH.busy) { F.toast("The wash bay is in use — a stable hand is nearly done", "info", 2.2); return; }
+    if (!FARMWASH.start({ g, hid: L2.hid, who: F.P, fig: F.fig, player: true })) return; FARMCARE.freeze(true); F.setBusy(true); washHorse = g; anim = { kind: "wash", g, t: 0, hid: L2.hid, res: null };
+    const A0 = anim; FARMLOOP.begin({ kind: "wash", g, hid: L2.hid, name: nm(L2.hid), onEnd: r => { A0.res = r; } }); F.fig.root.visible = true; FARMWASH.cam(0);
   }
   function stepAnim(dt) {
     const A = anim; if (!A) return; A.t += dt;
@@ -95,10 +95,12 @@ const FARMLIFE = (() => {
       F.P.x += (P.gate.x - 1.6 - F.P.x) * Math.min(1, dt * 2); F.P.z += (P.gate.z + 1.2 - F.P.z) * Math.min(1, dt * 2); FARMPEOPLE.pose(F.fig, dt, 0.8, 0);
       if (u >= 1) { const hid = g.userData.hid; setTurnout(hid, A.k); out[hid] = { g, k: A.k, mode: "graze", t: 5, gx: P.inside.x, gz: P.inside.z, gait: 0, sp: 0 }; anim = null; try { FARMACTORS.noteManual(hid); } catch (e) {} F.setBusy(false); F.toast(nm(hid) + " is out in the " + P.name.toLowerCase(), "good", 2.4); F.refreshObjective(); }
     } else if (A.kind === "wash") {
-      const g = A.g, u = A.loop ? (A.res ? 1 : 0) : clamp01(A.t / 6); g.position.x += (WASH.x - g.position.x) * Math.min(1, dt * 2); g.position.z += (WASH.z - 0.2 - g.position.z) * Math.min(1, dt * 2); g.rotation.y += (-Math.PI / 2 - g.rotation.y) * Math.min(1, dt * 2);
-      animateHorse(g, 0, 0, 0, 0, 0, 0, dt, null); const B = g.userData.B; if (B) { B.neck1.rotation.z += 0.2; B.head.rotation.z += 0.1; B.body.rotation.z += Math.sin(A.t * 9) * 0.008; }
-      F.P.x += (WASH.x + 1.3 - F.P.x) * Math.min(1, dt * 3); F.P.z += (WASH.z + 1.4 - F.P.z) * Math.min(1, dt * 3); F.P.face = 0.6; FARMPEOPLE.pose(F.fig, dt, 0, 0);
-      if (u >= 1) { let msg = ""; try { if (A.res === "cancel") msg = "Left the wash for later"; else { const r = CAREER.care.wash(A.hid); msg = r.already ? nm(A.hid) + " has already had a wash today" : nm(A.hid) + " is clean and relaxed (composure +" + r.gain + ")" + (A.res === "hand" ? " (a stable hand finished it)" : ""); } } catch (e) { console.error(e); } FARMPEOPLE.act(F.fig, null); F.cineCam.clear(); FARMCARE.freeze(false); anim = null; washHorse = null; F.setBusy(false); F.toast(msg, "good", 2.6); }
+      if (A.res && !A.paid) {                                                                // the reward is given once, when the washing itself is finished; the walk out follows
+        A.paid = true; let msg = "", kind = "good"; try { if (A.res === "cancel") { msg = "Left the wash for later"; kind = "info"; } else { const r = CAREER.care.wash(A.hid); msg = r.already ? nm(A.hid) + " has already had a wash today" : nm(A.hid) + " is clean and relaxed (composure +" + r.gain + ")" + (A.res === "hand" ? " (a stable hand finished it)" : ""); } } catch (e) { console.error(e); }
+        F.toast(msg, kind, 2.8); FARMWASH.finish({ shake: A.res === "done", quick: A.res !== "done" }); F.refreshObjective();
+      }
+      const ph = FARMWASH.step(dt); FARMWASH.cam(dt);
+      if (ph === "gone") { FARMPEOPLE.act(F.fig, null); F.cineCam.clear(); F.faceCam(F.P.face); FARMCARE.freeze(false); FARMCARE.ropeVisible(true); anim = null; washHorse = null; F.setBusy(false); }
     }
   }
 
@@ -114,7 +116,7 @@ const FARMLIFE = (() => {
   }
   const STN = {
     hand: [{ x: 27, z: -16.5, a: "idle" }, { x: 12, z: -20.8, a: "feed" }, { x: -4, z: -20.8, a: "feed" }, { x: 8, z: -20.8, a: "pat" }, { x: 20, z: -14.5, a: "idle" }],
-    groom: [{ x: -11, z: -20.9, a: "brush", face: 0.4 }, { x: -6.3, z: -21.6, a: "brush", face: 0 }, { x: 1.7, z: -21.6, a: "brush", face: 0 }, { x: 9.8, z: -21.6, a: "pat", face: 0 }],
+    groom: [{ x: -9.2, z: -20.9, a: "inspect", face: 0.2 }, { x: -6.3, z: -21.6, a: "brush", face: 0 }, { x: 1.7, z: -21.6, a: "brush", face: 0 }, { x: 9.8, z: -21.6, a: "pat", face: 0 }],
     trainer: [{ x: -5, z: 21.2, a: "inspect", face: 3.1 }, { x: 18, z: 21.4, a: "inspect", face: 3.1 }, { x: -28, z: 21.4, a: "idle", face: 3.1 }],
     vet: [{ x: 29.5, z: 3.1, a: "inspect", face: 3.14 }, { x: 33.5, z: 2.9, a: "idle", face: 3.14 }],
   };
@@ -136,7 +138,7 @@ const FARMLIFE = (() => {
 
   // ---------------------------------------------------------------- facility signs and a few props per level
   function disposeUpgrades() { if (upMesh) { F.scene.remove(upMesh); upMesh.geometry.dispose(); upMesh.material.dispose(); upMesh = null; } if (upTex) { upTex.dispose(); upTex = null; } }
-  const SIGNS = [["training", "TRAINING", 12.6, -21.2, 0], ["track", "TRACK", -9.6, 21.6, Math.PI], ["recovery", "RECOVERY", -12.4, -21.4, 0], ["comfort", "COMFORT", 0.2, -21.6, 0], ["feed", "FEED ROOM", 27.4, -16.9, Math.PI], ["gates", "GATES", -35.4, 23.2, Math.PI / 2], ["vet", "VET", 29.5, 3.6, Math.PI]];
+  const SIGNS = [["training", "TRAINING", 12.6, -21.2, 0], ["track", "TRACK", -9.6, 21.6, Math.PI], ["recovery", "RECOVERY", -15.6, -21.6, 0], ["comfort", "COMFORT", 0.2, -21.6, 0], ["feed", "FEED ROOM", 27.4, -16.9, Math.PI], ["gates", "GATES", -35.4, 23.2, Math.PI / 2], ["vet", "VET", 29.5, 3.6, Math.PI]];
   function buildUpgrades() {
     disposeUpgrades(); let lv = {}; try { lv = CAREER.data.fac || {}; } catch (e) {}
     const W = 1024, H = 512, cvs = document.createElement("canvas"); cvs.width = W; cvs.height = H; const g = cvs.getContext("2d"); g.fillStyle = "#1f2d25"; g.fillRect(0, 0, W, H);
