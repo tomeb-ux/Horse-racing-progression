@@ -18,6 +18,8 @@ let pass = 0, fail = 0; const ok = (c, m) => { if (c) { pass++; console.log(' âœ
   ok(await p.evaluate(() => !PRESENT.wantParade(Object.assign(quickCfg(), { track: 'randwick' })) && PRESENT.wantParade(Object.assign(quickCfg(), { track: 'randwick', career: { major: true } })) && !PRESENT.wantParade(Object.assign(quickCfg(), { track: 'generic', career: { major: true } }))),
     'default: the parade is shown only for feature races, and only at Randwick/Flemington');
   await p.evaluate(ev => startRace(Object.assign(quickCfg(), { distance: 1200, track: 'randwick', field: 12, career: ev })), EV);
+  await sleep(500); ok(await p.evaluate(() => PRESENT.mode === 'intro' && race.state === 'load' && /Everest/.test(document.getElementById('prEvent').textContent)), 'the introduction runs first (name, venue, distance, prize money); the race waits');
+  await p.evaluate(() => PRESENT.finish());                                  // the end of the introduction leads into the mounting yard
   await sleep(1500);
   const pa = await p.evaluate(() => ({ mode: PRESENT.mode, st: ui.state, title: document.getElementById('prTitle').textContent, card: document.getElementById('prCard').textContent, state: race.state, ring: race.horses.every(h => h.mesh && h.mesh.position.distanceTo(VENUES.parade().getWorldPosition(new THREE.Vector3())) < 45) }));
   ok(pa.mode === 'parade' && pa.st === 'parade' && /EVEREST/.test(pa.title) && pa.state !== 'running', `The Everest opens in the Theatre of the Horse (${pa.title}); the race waits`);

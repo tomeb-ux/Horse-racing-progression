@@ -69,7 +69,7 @@ const PRESENT = (() => {
     const u = g.userData, B = u.B, L = u.look; if (!B) return;
     if (u.fallVis && typeof restoreFromFall === "function") restoreFromFall(u);
     const ph = ((phase % 1) + 1) % 1, keen = (opts && opts.keen) || 0;
-    u.legs.forEach((l, i) => { let t = ph - WALK_FOOT[i]; if (t < 0) t += 1; walkLeg(t, l.hind, l.hind ? 0.34 : 0.38, _w); for (let k = 0; k < 4; k++) l.b[k].rotation.z = _w[k]; });
+    u.legs.forEach((l, i) => { let t = ph - WALK_FOOT[i]; if (t < 0) t += 1; if (opts && opts.still) t = 0.29 + 0.03 * (i % 2); walkLeg(t, l.hind, l.hind ? 0.34 : 0.38, _w); for (let k = 0; k < 4; k++) l.b[k].rotation.z = _w[k]; });
     // the walk's head nod: down as each front foot takes the weight (twice a stride), the neck swinging with it
     const fL = ((ph - WALK_FOOT[0]) % 1 + 1) % 1, fR = ((ph - WALK_FOOT[1]) % 1 + 1) % 1;
     const nodF = x => x < 0.62 ? Math.sin(x / 0.62 * Math.PI) : 0, nod = Math.max(nodF(fL), nodF(fR));
@@ -100,12 +100,12 @@ const PRESENT = (() => {
     const torso = new THREE.CylinderGeometry(0.19, 0.16, 0.62, 10); torso.translate(0, 0.31, 0);
     const head = new THREE.SphereGeometry(0.115, 12, 9), cap = new THREE.SphereGeometry(0.12, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), brim = new THREE.BoxGeometry(0.16, 0.02, 0.12); brim.translate(0, 0, 0.11);
     const shoe = new THREE.BoxGeometry(0.11, 0.07, 0.24); shoe.translate(0, -0.87, 0.04);
-    const M = c => new THREE.MeshLambertMaterial({ color: c });
+    const M = c => new THREE.MeshLambertMaterial({ color: new THREE.Color(c).convertSRGBToLinear() });
     SG = { leg, arm, torso, head, cap, brim, shoe, pants: M(0x2b2f36), skin: [M(0xe0b896), M(0xc68c62), M(0x8d5a3b)], shoeM: M(0x1b1b1b), rope: new THREE.LineBasicMaterial({ color: 0x5a3a22 }) };
     return SG;
   }
   function makeStrapper(colour, i) {
-    const P = strapperParts(), G = new THREE.Group(), shirt = new THREE.MeshLambertMaterial({ color: new THREE.Color(colour || "#2c5aa0") }), skin = P.skin[i % 3];
+    const P = strapperParts(), G = new THREE.Group(), shirt = new THREE.MeshLambertMaterial({ color: new THREE.Color(colour || "#2c5aa0").convertSRGBToLinear() }), skin = P.skin[i % 3];
     const hip = new THREE.Group(); hip.position.y = 0.92; G.add(hip);
     const legL = new THREE.Mesh(P.leg, P.pants), legR = new THREE.Mesh(P.leg, P.pants); legL.position.x = -0.1; legR.position.x = 0.1;
     legL.add(new THREE.Mesh(P.shoe, P.shoeM)); legR.add(new THREE.Mesh(P.shoe, P.shoeM)); hip.add(legL, legR);
@@ -129,6 +129,8 @@ const PRESENT = (() => {
     lead.rotation.set(-1.15 + 0.04 * a, 0, leadRight ? 0.2 : -0.2); free.rotation.set(-0.32 * a, 0, 0);
     s.torso.rotation.y = 0.06 * a;
     s.G.updateMatrixWorld(true);
+    // the lead arm reaches for the rope just under the bit, wherever the horse carries its head
+    if (horse.mesh.userData.nose) { horse.mesh.userData.nose.getWorldPosition(_n); _n.y -= 0.3; s.hip.worldToLocal(_n); _n.sub(lead.position).normalize(); if (_n.y > -0.12) { _n.y = -0.12; _n.normalize(); } lead.quaternion.setFromUnitVectors(_h.set(0, -1, 0), _n); lead.updateMatrixWorld(true); }
     // the lead: from the hand to the bit, sagging a little in the middle
     (leadRight ? s.handR : s.handL).getWorldPosition(_h); const nose = horse.mesh.userData.nose; if (!nose) return;
     nose.getWorldPosition(_n);
@@ -177,22 +179,31 @@ const PRESENT = (() => {
       #prUI .pr-card .s{font-size:13px;opacity:.85;margin-top:6px;line-height:1.45}
       #prUI .pr-card .silk{display:inline-block;width:26px;height:18px;border-radius:3px;vertical-align:-3px;margin-right:8px;border:1px solid rgba(255,255,255,.35)}
       #prUI .pr-skip{position:absolute;right:22px;top:18px;pointer-events:auto;background:rgba(10,14,12,.7);color:#fff;border:1px solid rgba(255,255,255,.3);border-radius:999px;padding:9px 16px;font-weight:800;letter-spacing:.08em;font-size:12px;cursor:pointer}
-      #prUI .pr-win{position:absolute;left:50%;bottom:9%;transform:translateX(-50%);text-align:center;min-width:min(560px,90vw);background:linear-gradient(180deg,rgba(8,10,9,.55),rgba(8,10,9,.85));border-top:3px solid var(--prc,#e8c35a);border-radius:12px;padding:16px 24px;transition:opacity .4s}
+      #prUI .pr-win{position:absolute;left:50%;bottom:4%;transform:translateX(-50%);text-align:center;min-width:min(560px,90vw);background:linear-gradient(180deg,rgba(8,10,9,.55),rgba(8,10,9,.85));border-top:3px solid var(--prc,#e8c35a);border-radius:12px;padding:16px 24px;transition:opacity .4s}
       #prUI .pr-win .e{font-size:13px;letter-spacing:.3em;font-weight:800;color:var(--prc,#e8c35a)}
       #prUI .pr-win .w{font-size:40px;font-weight:900;margin:4px 0 2px}
+      #prUI .pr-win .r{font-size:14px;color:var(--prc,#e8c35a);font-weight:700;margin:2px 0 4px}
       #prUI .pr-win .d{font-size:15px;opacity:.9}
       #prUI .pr-odds{position:absolute;right:22px;top:66px;width:236px;background:rgba(10,14,12,.74);border-top:3px solid var(--prc,#e8c35a);border-radius:8px;padding:8px 12px 10px;font-size:12.5px;line-height:1.55}
       #prUI .pr-odds b.h{display:block;font-size:11px;letter-spacing:.22em;opacity:.85;margin-bottom:3px}
       #prUI .pr-odds div.r{display:flex;justify-content:space-between;gap:8px;white-space:nowrap}
       #prUI .pr-odds div.r span:first-child{overflow:hidden;text-overflow:ellipsis}
       #prUI .pr-odds div.me{color:#ffd54a;font-weight:800}
-      @media (max-width:640px){#prUI .pr-odds{display:none}#prUI .pr-top .t{font-size:20px}#prUI .pr-win .w{font-size:28px}#prUI .pr-card{left:12px;right:12px;bottom:16px}}`;
+      #prUI .pr-event{position:absolute;left:50%;top:60%;transform:translate(-50%,0);text-align:center;min-width:min(600px,88vw);padding:20px 34px 18px;border-radius:14px;background:linear-gradient(180deg,rgba(6,12,10,.62),rgba(6,12,10,.88));border-top:3px solid var(--prc,#e8c35a);box-shadow:0 18px 60px rgba(0,0,0,.45);transition:all .55s cubic-bezier(.3,.7,.2,1);animation:prIn .7s ease both}
+      #prUI .pr-event.l5{background:linear-gradient(180deg,color-mix(in srgb,var(--prc2,#123) 72%,transparent),rgba(6,10,14,.9))}
+      @keyframes prIn{from{opacity:0;transform:translate(-50%,16px)}}
+      #prUI .pr-event .g{font-size:12px;letter-spacing:.3em;font-weight:800;color:var(--prc,#e8c35a)}
+      #prUI .pr-event .n{font-size:clamp(28px,4.4vw,52px);font-weight:900;line-height:1.05;margin:6px 0 4px}
+      #prUI .pr-event .v{font-size:16px;opacity:.9}#prUI .pr-event .w{font-size:13px;opacity:.75;margin-top:8px}#prUI .pr-event .w::first-letter{text-transform:uppercase}
+      #prUI .pr-event .f{display:flex;justify-content:center;gap:28px;margin-top:14px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#b9c4bb}#prUI .pr-event .f b{display:block;font-size:18px;letter-spacing:0;text-transform:none;color:#fff}
+      #prUI .pr-event.small{top:18px;padding:10px 24px;min-width:0}#prUI .pr-event.small .n{font-size:24px;margin:2px 0}#prUI .pr-event.small .f,#prUI .pr-event.small .w{display:none}
+      @media (max-width:640px){#prUI .pr-event .f{gap:14px;flex-wrap:wrap}#prUI .pr-odds{display:none}#prUI .pr-top .t{font-size:20px}#prUI .pr-win .w{font-size:28px}#prUI .pr-card{left:12px;right:12px;bottom:16px}}`;
     document.head.appendChild(st);
     const d = document.createElement("div"); d.id = "prUI"; d.hidden = true;
-    d.innerHTML = `<div class="pr-top"><div class="k" id="prKick"></div><div class="t" id="prTitle"></div></div><button class="pr-skip" id="prSkip">SKIP ▸</button><div class="pr-card off" id="prCard"></div><div class="pr-odds" id="prOdds" hidden></div><div class="pr-win" id="prWin" hidden></div>`;
+    d.innerHTML = `<div class="pr-top"><div class="k" id="prKick"></div><div class="t" id="prTitle"></div></div><button class="pr-skip" id="prSkip">SKIP ▸</button><div class="pr-event" id="prEvent" hidden></div><div class="pr-card off" id="prCard"></div><div class="pr-odds" id="prOdds" hidden></div><div class="pr-win" id="prWin" hidden></div>`;
     document.body.appendChild(d); S.ui = d;
-    d.querySelector("#prSkip").onclick = () => finish();
-    addEventListener("keydown", e => { if (!S.mode) return; if (e.code === "Space" || e.code === "Enter" || e.code === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); finish(); } }, true);
+    d.querySelector("#prSkip").onclick = () => finish(true);
+    addEventListener("keydown", e => { if (!S.mode) return; if (e.code === "Space" || e.code === "Enter" || e.code === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); finish(true); } }, true);
     return d;
   }
   const esc = t => String(t).replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
@@ -205,8 +216,49 @@ const PRESENT = (() => {
     if (!h) { c.classList.add("off"); return; }
     const d = h.def, r = ratingOf(d), form = d.formLine || "";
     c.innerHTML = `<div style="font-size:11px;letter-spacing:.22em;font-weight:800;opacity:.75">${esc(label || "")}</div><div class="n">${silk(d)}${esc(d.name)}</div>
-      <div class="s">Barrier ${h.cloth || "—"}${r ? " · Rating " + r : ""}${d.role ? " · " + esc(d.role) : ""}<br>Strengths: ${esc(strengths(d))}${form ? "<br>Form: " + esc(form) : ""}</div>`;
+      <div class="s">Barrier ${Math.round(h.laneF) + 1}${r ? " · Rating " + r : ""}${d.role ? " · " + esc(d.role) : ""}<br>Strengths: ${esc(strengths(d))}${form ? "<br>Form: " + esc(form) : ""}</div>`;
     c.classList.remove("off");
+  }
+
+  /* ---------- the introduction: over the course, the stands, the straight, then the horses at the barriers ----------
+     Group races get a short one, Group 1 and the two championship races a longer one (with the mounting yard where the course has it).
+     The race waits; Space, Enter, Esc or the button goes straight to the start. */
+  function wantIntro(cfg) {
+    if (!cfg || !cfg.career || (typeof MPC === "function" && MPC()) || setting() === "off" || window.__noPresent || typeof RACEDAY === "undefined") return false;
+    return setting() === "always" || RACEDAY.level(cfg) >= 3;
+  }
+  const nice = s => String(s || "").replace(/_/g, " ");
+  function open(r) { if (wantIntro(r.cfg)) return intro(r); if (wantParade(r.cfg)) return parade(r); return false; }
+  function intro(r) {
+    ensureUI(); S.mode = "intro"; S.t = 0; S.race = r; S.si = -1; S.hidden = [];
+    const L = RACEDAY.level(r.cfg), m = r.cfg.career, b = RACEDAY.brand(m), ring = wantParade(r.cfg), rivals = r.horses.filter(h => h !== r.player).sort((a, c) => (ratingOf(c.def) || 0) - (ratingOf(a.def) || 0));
+    S.shots = L <= 3 ? [{ k: "aerial", d: 3.6 }, { k: "stall", h: r.player, d: 2.8, label: "YOUR RUNNER" }]
+      : ring ? [{ k: "aerial", d: L === 5 ? 4.6 : 3.8 }, { k: "stands", d: 3 }]
+      : [{ k: "aerial", d: 4 }, { k: "stands", d: 2.8 }, { k: "straight", d: 2.8 }, { k: "stall", h: r.player, d: 2.8, label: "YOUR RUNNER" }, { k: "stall", h: rivals[0] || r.player, d: 2.4, label: "THE MAIN DANGER" }, { k: "gates", d: 2.2 }];
+    S.ui.style.setProperty("--prc", b.col); S.ui.style.setProperty("--prc2", b.col2);
+    S.ui.querySelector("#prKick").textContent = ""; S.ui.querySelector("#prTitle").textContent = "";
+    const ev = S.ui.querySelector("#prEvent"), wx = [m.tod ? nice(m.tod) : "", m.wx ? nice(m.wx) : ""].filter(Boolean).join(", ");
+    ev.innerHTML = `<div class="g">${esc(L === 5 ? "★ CHAMPIONSHIP RACE ★" : (m.grade || RACEDAY.NAMES[L]).toUpperCase())}</div><div class="n">${esc(m.name || r.dist + " m")}</div>
+      <div class="v">${esc(m.venue || r.trk.name)}</div><div class="f"><span><b>${r.dist.toLocaleString("en-AU")} m</b>Distance</span>${m.prize || m.purse ? `<span><b>${esc(m.prize || m.purse)}</b>Prize money</span>` : ""}<span><b>${esc(r.going.label)}</b>Going</span><span><b>${r.horses.length}</b>Runners</span></div>${wx ? `<div class="w">${esc(wx)}</div>` : ""}`;
+    ev.className = "pr-event l" + L; ev.hidden = false; S.ui.querySelector("#prWin").hidden = true; setCard(null);
+    S.ui.hidden = false; show("parade");
+    S.done = skip => { if (race !== r) return; if (!skip && ring && parade(r)) return; show("racing"); if (typeof COMM !== "undefined") COMM.begin(r, r.cfg); };
+    return true;
+  }
+  function introFrame(dt) {
+    S.t += dt; const r = S.race; let acc = 0, si = 0; for (; si < S.shots.length; si++) { acc += S.shots[si].d; if (S.t < acc) break; }
+    if (si >= S.shots.length) { finish(); return; }
+    const sh = S.shots[si], cut = si !== S.si, lt = S.t - (acc - sh.d), u = lt / sh.d, e = u * u * (3 - 2 * u), W = r.trk.W, D = r.dist, pt = (p, o, y, v) => { const q = r.route.point(p, o, {}); return v.set(q.x, y, q.z); };
+    if (cut) { S.si = si; const ev = S.ui.querySelector("#prEvent"); ev.classList.toggle("small", si > 0); if (sh.h) setCard(sh.h, sh.label); else setCard(null); }
+    if (typeof updateHorseMeshes === "function") updateHorseMeshes(dt);                          // the field waits in the stalls: weight shifts, ears, tails
+    let fov = 42; const tp = _q, tl = _q2;
+    if (sh.k === "aerial") { pt(D - 260 + 130 * e, -150 + 46 * e, 92 - 40 * e, tp); pt(D - 46 + 10 * e, W * 0.6, 4, tl); fov = 44; }
+    else if (sh.k === "stands") { pt(D + 44 - 12 * e, 2.5, 2.4 + 0.5 * e, tp); pt(D - 14 - 22 * e, W + 30, 9, tl); fov = 50; }
+    else if (sh.k === "straight") { pt(D + 34, W * 0.5, 10 - 5 * e, tp); pt(D - 240, W * 0.5, 0, tl); fov = 40; }
+    else if (sh.k === "gates") { pt(36 - 7 * e, -7, 5.2, tp); pt(2, W * 0.42, 1.4, tl); fov = 40; }
+    else { const h = sh.h, lane = laneOff(h.laneF); pt(5.6 - 0.7 * e, lane - 2.3 + 0.8 * e, 2.15, tp); pt(-0.7, lane, 1.75, tl); fov = 40; }
+    if (cut) { CAM.pos.copy(tp); CAM.look.copy(tl); }
+    CAM.pos.lerp(tp, Math.min(1, dt * 5)); CAM.look.lerp(tl, Math.min(1, dt * 6)); CAM.fov = fov; applyCam(CAM.look);
   }
 
   /* ---------- parade ring ---------- */
@@ -271,7 +323,7 @@ const PRESENT = (() => {
       let sx = -fz, sz = fx; if ((P0.x + sx - c0.x) ** 2 + (P0.z + sz - c0.z) ** 2 < (P0.x - c0.x) ** 2 + (P0.z - c0.z) ** 2) { sx = -sx; sz = -sz; }
       const st = S.straps[i];
       // (the strapper's right is (fz, −fx); the horse is on the opposite side to the offset)
-      poseStrapper(st, P0.x + fx * 1.3 + sx * 0.78, P0.y, P0.z + fz * 1.3 + sz * 0.78, Math.atan2(fx, fz), S.walkT * spd / 1.3 + st.ph, h, (-sx * fz + -sz * -fx) < 0);
+      poseStrapper(st, P0.x + fx * 1.12 + sx * 0.98, P0.y, P0.z + fz * 1.12 + sz * 0.98, Math.atan2(fx, fz), S.walkT * spd / 1.3 + st.ph, h, (-sx * fz + -sz * -fx) < 0);
     });
     // shot list
     let acc = 0, si = 0; for (; si < S.shots.length; si++) { acc += S.shots[si].d; if (S.t < acc) break; }
@@ -319,11 +371,12 @@ const PRESENT = (() => {
     const w = r.finishOrder[0], meta = r.cfg.career || {}, crown = !!meta.crown, isPlayer = w === r.player;
     S.winner = w; S.hidden = [];
     r.horses.forEach(h => { if (h !== w && h.mesh && h.mesh.visible) { h.mesh.visible = false; S.hidden.push(h.mesh); } });
-    S.p0 = r.dist - 34; S.dur = crown || meta.major ? 10 : 6;
+    const LV = typeof RACEDAY !== "undefined" ? RACEDAY.level(r.cfg) : 1, big = LV >= 4; S.LV = LV;
+    S.p0 = r.dist - 34; S.walkEnd = crown || meta.major ? (big ? 7.5 : 6.6) : 6; S.encEnd = S.walkEnd + (big ? (crown ? 5.5 : 4.2) : 0); S.dur = S.encEnd + (crown || meta.major ? 3.4 : 0); S.enc = false; S.straps = []; S.petals = null;
     // the trophy on a dais by the outside rail at the post (feature races)
     S.group = new THREE.Group(); world.add(S.group);
     if (crown || meta.major) {
-      const f = r.route.point(r.dist + 4, r.trk.W + 7, {}), dais = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.5, 0.5, 24), new THREE.MeshStandardMaterial({ color: meta.crown ? 0x7a1020 : 0x0f3b2a, roughness: 0.6 }));
+      const f = r.route.point(r.dist + (big ? 14 : 4), r.trk.W - (big ? 3.6 : -7), {}), dais = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.5, 0.5, 24), new THREE.MeshStandardMaterial({ color: new THREE.Color(big ? RACEDAY.brand(meta).col2 : 0x0f3b2a).convertSRGBToLinear(), roughness: 0.6 }));
       dais.position.set(f.x, 0.25, f.z); dais.receiveShadow = true; S.group.add(dais);
       const tbl = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.9, 16), new THREE.MeshStandardMaterial({ color: 0xf4f1ea, roughness: 0.5 })); tbl.position.set(f.x, 0.95, f.z); S.group.add(tbl);
       S.trophy = trophyMesh(/melbourne cup/i.test(meta.name || "") ? "three" : /everest/i.test(meta.name || "") ? "silver" : "two"); S.trophy.position.set(f.x, 1.42, f.z); S.group.add(S.trophy);
@@ -334,18 +387,49 @@ const PRESENT = (() => {
     } else S.trophy = null;
     const title = meta.name ? meta.name.toUpperCase() : (r.dist + " m " + (DIST_LABEL[r.dist] || "")).toUpperCase();
     const second = r.finishOrder[1], gap = second && typeof finishGap === "function" ? finishGap(w, second) : null;
+    if (big) { try { enclosure(r, w); } catch (e) { console.error(e); } }
     const winCol = /melbourne cup/i.test(meta.name || "") ? "#e8c35a" : /everest/i.test(meta.name || "") ? "#d9dde0" : "#9fd6ae";
     S.ui.style.setProperty("--prc", winCol);
     S.ui.querySelector("#prKick").textContent = r.cfg.track === "flemington" ? "FLEMINGTON" : r.cfg.track === "randwick" ? "ROYAL RANDWICK" : "";
     S.ui.querySelector("#prTitle").textContent = "";
     const pw = S.ui.querySelector("#prWin"); pw.hidden = false;
     pw.innerHTML = `<div class="e">${esc(title)} · WINNER</div><div class="w">${silk(w.def)}${esc(w.def.name)}</div>
-      <div class="d">Official time ${fmtTime(w.finishTime)}${gap ? " · won by " + esc(gap.text) : ""}${meta.prize ? " · " + esc(meta.prize) : ""}${isPlayer ? " · <b>YOUR HORSE</b>" : ""}</div>`;
+      ${isPlayer ? recordLine(r, w) : ""}<div class="d">Official time ${fmtTime(w.finishTime)}${gap ? " · won by " + esc(gap.text) : ""}${meta.prize ? " · " + esc(meta.prize) : ""}${isPlayer ? " · <b style='white-space:nowrap'>YOUR HORSE</b>" : ""}</div>`;
     setCard(null);
     S.ui.hidden = false;
-    if (typeof audio !== "undefined" && audio.roar) audio.roar(1);
+    if (typeof SFX !== "undefined") SFX.play("cheer", (isPlayer ? 0.4 : 0.25) + 0.08 * LV);
     show("celebrate");
     return true;
+  }
+  // the player's horse: its real record, with this race already in it (the career writes the result before the presentation)
+  function recordLine(r, w) {
+    try { const C = CAREER.data, hid = w.def._hid || w.def.hid, h = C && r.cfg.career && !r.cfg.career.exhibition ? (C.horses.find(x => x.id === hid) || C.horses.find(x => x.name === w.def.name)) : null; if (!h) return "";
+      const maj = h.majors | 0; return `<div class="r">Career ${h.races} start${h.races === 1 ? "" : "s"} · ${h.wins} win${h.wins === 1 ? "" : "s"}${maj ? ` · ${maj} major${maj === 1 ? "" : "s"}` : ""} · ${CAREER._test.money(h.prize || 0)} earned</div>`; } catch (e) { return ""; }
+  }
+  // the winner's enclosure (Group 1 and above): the horse held by its strapper beside the dais, the connections, a carpet, and petals in the race's colours
+  function enclosure(r, w) {
+    const G = S.group, D = r.dist, W = r.trk.W, b = RACEDAY.brand(r.cfg.career), at = (p, o) => r.route.point(p, o, {}), c = at(D + 10.6, W - 6.4);
+    const yaw = Math.atan2(c.hx, c.hz), rug = new THREE.Mesh(new THREE.BoxGeometry(6.4, 0.05, 15), new THREE.MeshStandardMaterial({ color: new THREE.Color(b.col2).convertSRGBToLinear(), roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 })); rug.position.set(c.x, 0.075, c.z); rug.rotation.y = yaw; rug.receiveShadow = true; G.add(rug);
+    SG = null; const mk = (col, p, o, face, i) => { const s = makeStrapper(col, i), q = at(p, o); s.G.position.set(q.x, 0.03, q.z); s.G.rotation.y = Math.atan2(q.hx, q.hz) + face; s.q = q; G.add(s.G); return s; };
+    const st = mk(w.def.silk, D + 12.1, W - 7.2, 0, 0); G.add(st.rope); S.straps = [st];
+    S.guests = [mk("#23304a", D + 16.2, W - 4.6, -2.0, 1), mk("#7a2f3f", D + 15.6, W - 2.6, -1.8, 2), mk("#d8d2c4", D + 16.9, W - 3.4, -2.2, 3)];
+    S.encAt = c; S.encYaw = yaw; G.visible = true; [rug, ...S.straps.map(s => s.G), st.rope, ...S.guests.map(s => s.G)].forEach(o => { o.visible = false; }); S.encObjs = [rug, ...S.straps.map(s => s.G), st.rope, ...S.guests.map(s => s.G)];
+    const n = 220, g = new THREE.PlaneGeometry(0.07, 0.05), m = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, color: 0xffffff }), I = new THREE.InstancedMesh(g, m, n), col = new THREE.Color(), rr = GFX.rand(77), P = [];
+    for (let i = 0; i < n; i++) { P.push({ x: c.x + (rr() - 0.5) * 13, y: rr() * 7.5, z: c.z + (rr() - 0.5) * 13, a: rr() * 6.28, s: 0.5 + rr() * 0.55, w: 1.5 + rr() * 3, k: 0.7 + rr() * 0.8 }); I.setColorAt(i, col.setHex(b.petals[i % b.petals.length]).convertSRGBToLinear()); }
+    I.frustumCulled = false; I.visible = false; G.add(I); S.petals = { I, P, d: new THREE.Object3D() };
+  }
+  function enclosureFrame(dt) {
+    const w = S.winner, m = w.mesh, c = S.encAt, t = S.t - S.walkEnd, cel = 0.75 + 0.25 * Math.sin(S.t * 2.2);
+    m.position.set(c.x - c.hx * 0.4 - c.nx * 0.9, 0.05, c.z - c.hz * 0.4 - c.nz * 0.9); m.rotation.set(0, S.encYaw - Math.PI / 2, 0);
+    animateWalk(m, 0.1 + 0.02 * Math.sin(S.t * 1.3), dt, { rest: 1, cel, look: Math.sin(S.t * 0.8) * 0.18, blow: 0.3, still: 1 });
+    const st = S.straps[0]; poseStrapper(st, st.q.x, 0.05, st.q.z, S.encYaw + 0.25, 0, w, false);
+    S.guests.forEach((g, i) => { const k = Math.sin(S.t * (9 + i) + i * 2), up = Math.max(0, Math.sin(S.t * 0.9 + i * 1.7)); g.hip.position.y = 0.92 + 0.02 * Math.abs(Math.sin(S.t * 3 + i)); g.armL.rotation.set(-1.25 - 0.9 * up, 0, 0.42 + 0.1 * k); g.armR.rotation.set(-1.25 - 0.9 * up, 0, -0.42 - 0.1 * k); g.torso.rotation.y = 0.08 * k; });
+    const q = c, a = 0.35 - t * 0.075, R = 9.2; _q2.set(c.x - q.nx * Math.cos(a) * R + q.hx * (Math.sin(a) * R + 3), 2.25, c.z - q.nz * Math.cos(a) * R + q.hz * (Math.sin(a) * R + 3));
+    return { tp: _q2, tl: new THREE.Vector3(c.x + q.hx * 1.9 + q.nx * 0.9, 0.95, c.z + q.hz * 1.9 + q.nz * 0.9), fov: 38 };
+  }
+  function petalsFrame(dt) {
+    const p = S.petals; if (!p) return; p.I.visible = true; const d = p.d;
+    p.P.forEach((o, i) => { o.y -= o.k * dt; o.a += o.w * dt; if (o.y < 0.06) { if (S.t < S.dur - 1.5) o.y += 7.2; else o.y = 0.06; } d.position.set(o.x + Math.sin(o.a) * 0.25, o.y, o.z + Math.cos(o.a * 0.8) * 0.25); d.rotation.set(o.a, o.a * 0.7, o.a * 1.3); d.scale.setScalar(o.s); d.updateMatrix(); p.I.setMatrixAt(i, d.matrix); }); p.I.instanceMatrix.needsUpdate = true;
   }
   function celebrateFrame(dt) {
     S.t += dt; S.walkT += dt;
@@ -357,34 +441,37 @@ const PRESENT = (() => {
     animateWalk(m, (S.walkT * 0.95) % 1, dt, { rest: 0.55, cel, look: Math.sin(S.t * 0.6) * 0.15, blow: Math.max(0.15, 1 - S.t / 14) });
     const yaw = m.rotation.y + Math.PI / 2, fx = Math.sin(yaw), fz = Math.cos(yaw);
     let tp, tl, fov = 34;
-    const lastShot = S.trophy && S.t > S.dur - 3.4;
-    if (lastShot) {
-      const a = S.trophyAt; tp = _q2.set(a.x + q.nx * 4.2 + q.hx * -3, 2.3, a.z + q.nz * 4.2 + q.hz * -3); tl = a.clone(); fov = 30;
+    const lastShot = !!(S.trophy && S.t > S.dur - 3.4), enc = !!S.encAt && S.petals && S.t >= S.walkEnd && S.t < S.encEnd;
+    if (S.petals && S.t >= S.walkEnd) { if (!S.encObjs[0].visible) S.encObjs.forEach(o => { o.visible = true; }); petalsFrame(dt); }
+    if (enc || (lastShot && S.petals)) { const e = enclosureFrame(dt); tp = e.tp; tl = e.tl; fov = e.fov; }
+    if (enc) { /* framed above */ }
+    else if (lastShot) {
+      const a = S.trophyAt; { const sd = S.petals ? -1 : 1; const al = S.petals ? 1.4 : -3; tp = _q2.set(a.x + q.nx * 4.2 * sd + q.hx * al, 2.1, a.z + q.nz * 4.2 * sd + q.hz * al); } tl = a.clone(); tl.y -= 0.35; fov = 30;
     } else {
       // from the infield side, slowly swinging round: the horse side-on with the grandstand and the crowd behind it
       const a = -0.75 + S.t * 0.13, R = 8.5, dx = -q.nx * Math.cos(a) + q.hx * Math.sin(a), dz = -q.nz * Math.cos(a) + q.hz * Math.sin(a);
       tp = _q2.set(m.position.x + dx * R, 2.0, m.position.z + dz * R);
-      tl = new THREE.Vector3(m.position.x, 1.75, m.position.z);
+      tl = new THREE.Vector3(m.position.x, 1.2, m.position.z);
     }
-    const cut = lastShot !== S.lastShot; S.lastShot = lastShot;
+    const shot = lastShot ? 2 : enc ? 1 : 0, cut = shot !== S.lastShot; S.lastShot = shot;
     if (cut || S.t < 0.05) { CAM.pos.copy(tp); CAM.look.copy(tl); CAM.fov = fov; }
     CAM.pos.lerp(tp, Math.min(1, dt * 3)); CAM.look.lerp(tl, Math.min(1, dt * 5)); CAM.fov += (fov - CAM.fov) * Math.min(1, dt * 2);
     if (S.trophy) S.trophy.rotation.y += dt * 0.5;
     applyCam(m.position);
   }
 
-  function finish() {
+  function finish(skip) {
     if (!S.mode) return;
     const mode = S.mode, done = S.done; S.mode = null;
     if (S.group) { world.remove(S.group); disposeGroup(S.group); S.group = null; }
-    S.hidden.forEach(m => m.visible = true); S.hidden = [];
-    if (S.ui) { S.ui.hidden = true; S.ui.querySelector("#prWin").hidden = true; const od = S.ui.querySelector("#prOdds"); if (od) od.hidden = true; setCard(null); }
+    S.hidden.forEach(m => m.visible = true); S.hidden = []; S.petals = null; S.encAt = null; S.encObjs = null; S.straps = []; S.lastShot = 0;
+    if (S.ui) { S.ui.hidden = true; S.ui.querySelector("#prWin").hidden = true; S.ui.querySelector("#prEvent").hidden = true; const od = S.ui.querySelector("#prOdds"); if (od) od.hidden = true; setCard(null); }
     if (typeof BC !== "undefined") BC.shot = null;
     if (mode === "parade" && S.race === race) { race.horses.forEach(h => h.mesh && (h.mesh.userData.cel = 0)); }
-    if (done) done();
+    if (done) done(skip === true);
   }
   function frame(dt) {
-    if (S.mode === "parade") paradeFrame(dt); else if (S.mode === "celebrate") celebrateFrame(dt);
+    if (S.mode === "intro") introFrame(dt); else if (S.mode === "parade") paradeFrame(dt); else if (S.mode === "celebrate") celebrateFrame(dt);
   }
-  return { wantParade, parade, wantCelebration, celebrate, frame, finish, animateWalk, animateTrot, get mode() { return S.mode; }, trophyMesh };
+  return { wantParade, parade, wantIntro, open, wantCelebration, celebrate, frame, finish, animateWalk, animateTrot, get mode() { return S.mode; }, trophyMesh };
 })();

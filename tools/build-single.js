@@ -25,6 +25,7 @@ swap('<script src="weatherfx.js"></script>', inline('weatherfx.js'));
 // recorded sound effects (~0.5 MB of MP3, base64)
 { const dir = path.join(pub, 'assets', 'audio', 'sfx'), data = {}; for (const f of fs.readdirSync(dir)) if (/\.mp3$/.test(f)) data[f.replace('.mp3', '')] = fs.readFileSync(path.join(dir, f)).toString('base64');
   swap('<script src="sfx.js"></script>', '<script>window.__FF_SFX = ' + JSON.stringify(data) + ';</script>\n' + inline('sfx.js')); }
+swap('<script src="raceday.js"></script>', inline('raceday.js'));
 swap('<script src="presentation.js"></script>', inline('presentation.js'));
 swap('<script src="stable3d.js"></script>', inline('stable3d.js'));
 swap('<script src="scenes.js"></script>', inline('scenes.js'));

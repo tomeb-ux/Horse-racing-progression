@@ -12,7 +12,7 @@ let pass = 0, fail = 0; const ok = (c, m) => { if (c) { pass++; console.log(' âœ
   await p.goto(BASE); await p.waitForFunction(() => typeof PRESENT !== 'undefined' && typeof startRace === 'function' && typeof VENUES !== 'undefined');
   await p.evaluate(() => { window.__rr = renderer.render.bind(renderer); renderer.render = () => {}; });
   console.log('â€” the betting board');
-  await p.evaluate(() => startRace(Object.assign(quickCfg(), { distance: 1200, track: 'randwick', field: 12, career: { name: 'The Everest', major: true, crown: true, prize: '$20,000,000' } }))); await sleep(1500);
+  await p.evaluate(() => startRace(Object.assign(quickCfg(), { distance: 1200, track: 'randwick', field: 12, career: { name: 'The Everest', major: true, crown: true, prize: '$20,000,000' } }))); ok(await p.evaluate(() => PRESENT.mode === 'intro'), 'a championship race opens with the course introduction'); await p.evaluate(() => PRESENT.finish()); await sleep(1500);
   const o = await p.evaluate(() => { const el = document.getElementById('prOdds'); return { hidden: el.hidden, rows: el.querySelectorAll('div.r').length, me: el.querySelectorAll('div.me').length, txt: el.innerText.replace(/\n+/g, ' | '), player: race.player.def.name }; });
   ok(!o.hidden && o.rows >= 8 && o.me === 1 && o.txt.includes(o.player), `the board lists the runners with your horse marked (${o.rows} rows): ${o.txt.slice(0, 110)}`);
   const pr = await p.evaluate(() => [...document.querySelectorAll('#prOdds div.r span:last-child')].map(x => parseFloat(x.textContent.replace('$', ''))).filter(x => !isNaN(x)));

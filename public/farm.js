@@ -66,7 +66,7 @@ const FARM = (() => {
         <b id="farmTitle" style="font-family:var(--font-d,system-ui);font-size:15px;letter-spacing:.05em"></b>
         <div id="farmWx" style="color:#aebdb1;font-size:11.5px;letter-spacing:.06em;text-transform:uppercase"></div>
         <div id="farmObj" style="color:#e8c35a;font-weight:600;margin-top:2px"></div>
-        <div id="farmHint" style="color:#c8d2c8;margin-top:2px">W A S D walk · Shift run · mouse look · V first / third person · E interact · M map · Esc pause</div></div>
+        <div id="farmHint" style="color:#c8d2c8;margin-top:2px">W A S D walk · Shift run · V view · E interact · M map · Esc pause</div></div>
       <div id="farmCross" hidden style="position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px 0 0 -3px;border-radius:50%;background:rgba(255,255,255,.75);box-shadow:0 0 0 1px rgba(0,0,0,.45)"></div>
       <div id="farmPrompt" hidden style="position:absolute;left:50%;bottom:13%;transform:translateX(-50%);background:rgba(9,14,11,.86);border:1px solid rgba(232,195,90,.7);border-radius:12px;padding:12px 20px;font:700 18px var(--font-d,system-ui);color:#f2efe6;letter-spacing:.04em;text-align:center;max-width:90vw"></div>
       <div id="farmSkip" hidden style="position:absolute;right:max(16px,env(safe-area-inset-right,0px));bottom:max(16px,env(safe-area-inset-bottom,0px));background:rgba(9,14,11,.75);border:1px solid rgba(255,255,255,.25);border-radius:8px;padding:8px 14px;font:600 13px var(--font-b,system-ui);color:#f2efe6">Space — skip</div>
@@ -155,6 +155,7 @@ const FARM = (() => {
     if (k === "m" && !e.repeat) { if (panel === "map") closePanel(); else if (!blocked()) openPanel("map"); return; }
     if (blocked()) return;
     if (k === "k" && !e.repeat) { skipPrep(); return; }
+    if (!e.repeat && FARMTASKS.key(k)) return;                                                                                     // the daily panel: O fold, H hand over, N end the day
     if (k === "e" && !e.repeat && fk.e !== true) { fk.e = true; interact(); return; }
     if (k === "v" && !e.repeat) { setPerson(person === 1 ? 3 : 1); return; }
     fk[k] = true;
@@ -207,7 +208,7 @@ const FARM = (() => {
     endTrip: () => { trip = null; if (hud) hud.querySelector("#farmInfo").style.visibility = ""; }, setPlace: v => { place = v; }, objective: () => objective(), heightAt: (x, z) => world.heightAt(x, z),
     keys: fk, resolve: (q, r, o) => resolve(q, r, o), toast: (m, k, d) => { try { toast(m, k, d); } catch (e) {} }, setBusy: v => { busy = !!v; if (v) { for (const k in fk) if (!(FARMDRIVE.on)) fk[k] = false; prompt.hidden = true; near = null; } }, faceCam: yaw => { CAM.yaw = yaw; camReady = false; },
     cineCam: { set(pos, look, fov, k) { CINE.tp.set(pos[0], pos[1], pos[2]); CINE.tl.set(look[0], look[1], look[2]); CINE.fov = fov || 56; CINE.k = k || 6; CINE.on = true; if (!CINE.init) { CINE.init = true; CINE.cp.copy(fcam.position); const d = new THREE.Vector3(); fcam.getWorldDirection(d); CINE.cl.copy(fcam.position).addScaledVector(d, 10); } }, clear() { CINE.on = false; CINE.init = false; camReady = false; } },
-    blockedAt: (x, y, z) => blockedAt(x, y, z), blocked: () => blocked(), uiHidden: () => !!(panel || trip || FARMDRIVE.on || FARMTRAIN.on || trans || paused), openPanel: (n, a) => openPanel(n, a), applyAtmosphere: f => applyAtmosphere(f), updateWx: () => updateWx(), resolveFn: null, place: () => place, quickGo: () => { if (place === "in") exitHouse(() => FARMDAY.quickLeave()); else FARMDAY.quickLeave(); }, refreshObjective: () => { try { FARMDAY.changedQuiet(); } catch (e) {} objective(); }, hideFig: v => { hideFigure = !!v; if (v && fig) fig.root.visible = false; }, depart: b => depart(b), quickTrip: b => startTrip(b), get settings() { return settings; },
+    blockedAt: (x, y, z) => blockedAt(x, y, z), blocked: () => blocked(), uiHidden: () => !!(panel || trip || FARMDRIVE.on || FARMTRAIN.on || trans || paused), endDay: () => { if (FARMCARE.led) { FARMCARE.release(); FARMDAY.changed(); } return restDay(); }, openPanel: (n, a) => openPanel(n, a), applyAtmosphere: f => applyAtmosphere(f), updateWx: () => updateWx(), resolveFn: null, place: () => place, quickGo: () => { if (place === "in") exitHouse(() => FARMDAY.quickLeave()); else FARMDAY.quickLeave(); }, refreshObjective: () => { try { FARMDAY.changedQuiet(); } catch (e) {} objective(); }, hideFig: v => { hideFigure = !!v; if (v && fig) fig.root.visible = false; }, depart: b => depart(b), quickTrip: b => startTrip(b), get settings() { return settings; },
   };
   let openArg = null;
   function openPanel(name, arg) {
@@ -223,8 +224,9 @@ const FARM = (() => {
     try {
       if (hasCareer()) {
         const b = CAREER.booking();
-        if (b) { const o = FARMDAY.objective(); txt = o.main || `Booked: ${b.name} — take ${b.horse} to the horse float`; sub = o.step ? `Race day · step ${o.step} of ${o.of} · ${b.name}` : `Booked: ${b.name}`; if (o.skippable) sub += " · K to skip the routine and go now"; }
-        else txt = "Book your next race at the race board by the stables";
+        if (b) { const o = FARMDAY.objective(); txt = o.main || `Booked: ${b.name} — take ${b.horse} to the horse float`; sub = o.step ? `Race day · step ${o.step} of ${o.of} · ${b.name}` : `Booked: ${b.name}`; if (o.skippable) sub += " · K to skip the routine and go now";
+          const dl = (b.day | 0) - (CAREER.data.day | 0); if (dl > 1 && (o.step | 0) <= 1) { sub = `${b.name} · in ${dl} days`; txt = `You can leave early: take ${b.horse} to the horse float (K goes now)`; } }
+        else txt = "";                                     // booking a race is on the daily panel
       } else txt = "Create your first horse from the Career hub";
     } catch (e) { console.error(e); }
     objEl.innerHTML = (sub ? `<div style="font-weight:600;font-size:11.5px;color:#c8d2c8;letter-spacing:.03em">${sub}</div>` : "") + `<div>${txt.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</div>`;
@@ -443,7 +445,8 @@ const FARM = (() => {
     let want = null, key = "";
     if (mode !== "off" && place === "out") {
       if (driving) { want = FARMDRIVE.route(); key = "drive"; }
-      else { let tg = FARMDAY.target(); if (tg) { want = tg; key = FARMDAY.stage() + ":" + Math.round(tg.x) + ":" + Math.round(tg.z); } else { tg = FARMTASKS.target(); if (tg) { want = tg; key = "task:" + (FARMTASKS.list && FARMTASKS.list.next ? FARMTASKS.list.next.id : "") + ":" + Math.round(tg.x) + ":" + Math.round(tg.z); } } }
+      else { let tg = FARMDAY.target(); const bk = tg && CAREER.data && CAREER.data.booking, nt = FARMTASKS.list && FARMTASKS.list.next; if (bk && bk.day - CAREER.data.day > 1 && (FARMDAY.objective().step | 0) <= 1 && nt && nt.kind !== "rest" && !nt.optional && FARMTASKS.target()) tg = null;          // days to go: the line follows today's work
+        if (tg) { want = tg; key = FARMDAY.stage() + ":" + Math.round(tg.x) + ":" + Math.round(tg.z); } else { tg = FARMTASKS.target(); if (tg) { want = tg; key = "task:" + (FARMTASKS.list && FARMTASKS.list.next ? FARMTASKS.list.next.id : "") + ":" + Math.round(tg.x) + ":" + Math.round(tg.z); } } }
     }
     if (!want) { if (guideKey) { guide.setPath(null); guideKey = ""; } guide.update(dt, px, pz, "off"); return; }
     guideT -= dt; const strayed = guideFrom && !driving && Math.hypot(px - guideFrom[0], pz - guideFrom[1]) > 3.2;

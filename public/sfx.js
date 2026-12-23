@@ -33,7 +33,7 @@ const SFX = (() => {
   }
   function play(n, v, opt) {
     const c = ctx(); if (!c) return false; load(n); const b = buf[n]; if (!b) return false; opt = opt || {};
-    const src = c.createBufferSource(); src.buffer = b; src.playbackRate.value = opt.rate || 1; const g = c.createGain(); g.gain.value = v == null ? 1 : v; src.connect(g).connect(audio.out); src.start(c.currentTime + (opt.delay || 0)); return true;
+    const src = c.createBufferSource(); src.buffer = b; src.playbackRate.value = opt.rate || 1; const g = c.createGain(); const g0 = v == null ? 1 : v; if (!opt.dur) g.gain.value = g0; src.connect(g).connect(audio.out); if (opt.dur) { const t0 = c.currentTime + (opt.delay || 0); g.gain.setValueAtTime(0.0001, t0); g.gain.linearRampToValueAtTime(g0, t0 + 0.02); g.gain.setValueAtTime(g0, t0 + opt.dur * 0.7); g.gain.linearRampToValueAtTime(0.0001, t0 + opt.dur); src.start(t0, opt.at || 0, opt.dur * (opt.rate || 1)); } else src.start(c.currentTime + (opt.delay || 0)); return true;
   }
   function stopAll() { for (const n in loops) { const L = loops[n]; try { L.src.stop(); L.src.disconnect(); L.g.disconnect(); } catch (e) {} delete loops[n]; } }
   return { NAMES, level, play, stopAll, prime(list) { (list || NAMES).forEach(load); }, has: n => !!buf[n], get active() { return Object.keys(loops); } };

@@ -842,6 +842,6 @@ const GFX = (() => {
     const track = GFX.turfMaterial("track"), lawn = GFX.turfMaterial("lawn");
     world.traverse(o => { if (!o.isMesh || !o.material || !o.material.map) return; if (o.material.map === turfTex) { o.material = track; o.receiveShadow = true; } else if (o.material.map === infieldTex) o.material = lawn; });
     // the original course's spectators: built here with the shared GPU crowd once this kit exists
-    if (typeof crowdAnim !== "undefined" && crowdAnim.pending) { const P = crowdAnim.pending; crowdAnim.pending = null; GFX.crowd(typeof VENUE_GENERIC !== "undefined" ? VENUE_GENERIC : P.parent, P.spots, { seed: 77, fancy: 0.25 }); }
+    if (typeof crowdAnim !== "undefined" && crowdAnim.pending) { const P = crowdAnim.pending; crowdAnim.pending = null; crowdAnim.gpu = GFX.crowd(typeof VENUE_GENERIC !== "undefined" ? VENUE_GENERIC : P.parent, P.spots, { seed: 77, fancy: 0.25 }); }
   } catch (e) { console.warn("GFX init failed — keeping the basic look", e); }
 })();

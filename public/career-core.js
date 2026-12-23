@@ -656,7 +656,7 @@ const CORE = (() => {
     balanced: { label: "All-round", w: { top: 1, acc: 1, end: 1, spr: 1, rec: 0.6, tem: 0.6, agi: 0.6, sta: 0.8 } }, speed: { label: "Speed", w: { top: 1.6, acc: 1.3, spr: 1.2 } }, stamina: { label: "Stamina", w: { end: 1.8, rec: 1, top: 0.4 } },
     starts: { label: "Starts and temperament", w: { sta: 1.8, tem: 1.2, acc: 0.5 } }, acc: { label: "Acceleration", w: { acc: 2, top: 0.4 } }, sprint: { label: "Sprint", w: { spr: 2, top: 0.6 } }, agility: { label: "Agility", w: { agi: 2, tem: 0.5 } }, rest: { label: "Rest", w: {} },
   };
-  const DRILL_ATTR = { gate: { sta: 1, tem: 0.4 }, accel: { acc: 1, top: 0.25 }, sprint: { spr: 1, top: 0.4 }, endurance: { end: 1, rec: 0.4 }, settle: { tem: 1 }, agility: { agi: 1 } };
+  const DRILL_ATTR = { gate: { sta: 1, tem: 0.4 }, accel: { acc: 1, top: 0.25 }, sprint: { spr: 1, top: 0.4 }, endurance: { end: 1, rec: 0.4 }, settle: { tem: 1 }, agility: { agi: 1 }, finish: { spr: 0.7, acc: 0.4, tem: 0.2 } };
   function devRec(C, h) {
     if (!isObj(C.farm)) C.farm = { state: "default" }; if (!isObj(C.farm.dev)) C.farm.dev = {}; let r = C.farm.dev[h.id]; if (!isObj(r)) r = C.farm.dev[h.id] = {};
     if (!isObj(r.prog)) r.prog = {}; for (const k of AK) if (!finite(r.prog[k]) || r.prog[k] < 0 || r.prog[k] >= 1) r.prog[k] = clampN(+r.prog[k] || 0, 0, 0.999);

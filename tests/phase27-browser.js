@@ -28,9 +28,10 @@ let pass = 0, fail = 0; const ok = (c, m) => { if (c) { pass++; console.log(' âœ
   const banner = async () => { await run(1); return ev(() => { const e = document.getElementById('farmTask'); return e ? { hidden: e.hidden, txt: e.innerText.replace(/\n+/g, ' | ') } : null; }); };
   console.log('â€” the banner');
   s = await banner(); ok(s && !s.hidden && /NEXT TASK Â· 0 OF \d+ DONE TODAY/i.test(s.txt) && /Feed Bay Majesty/i.test(s.txt), 'across the top of the farm screen: ' + (s && s.txt));
-  ok(/Then: Feed Copper Coast/i.test(s.txt), 'with the two jobs after it');
-  await ev(() => { CAREER.care.feed('h0', 0); }); s = await banner(); ok(/Feed Copper Coast/i.test(s.txt) && /1 OF/i.test(s.txt), 'feeding Bay Majesty ticks it off and the next task appears: ' + s.txt.slice(0, 80));
-  await ev(() => { for (const id of ['h1', 'h2']) CAREER.care.feed(id, 0); for (const id of ['h0', 'h1', 'h2']) CAREER.care.groom(id); }); s = await banner(); ok(/Spend Bay Majesty's 6 training points/i.test(s.txt), 'then the training points: ' + s.txt.slice(0, 90));
+  ok(/Groom Bay Majesty/.test(s.txt) && /Other horses: .*0 of 4/.test(s.txt) && /END DAY/.test(s.txt), 'with the rest of the day under it: your horse first, the others as routine care, and End Day');
+  await ev(() => { CAREER.care.feed('h0', 0); }); s = await banner(); ok(/Groom Bay Majesty/i.test(s.txt.slice(0, 80)) && /1 OF/i.test(s.txt), 'feeding Bay Majesty ticks it off and the next task appears: ' + s.txt.slice(0, 80));
+  await p.keyboard.press('h'); s = await banner(); ok(/4 of 4/.test(s.txt) && await ev(() => ['h1', 'h2'].every(id => { const t = CAREER.care.status(id); return t.fed && t.groomed; })), 'H leaves the other horses to the stable hands: both are fed and groomed'); await p.keyboard.press('o'); s = await banner(); ok(!/END DAY/.test(s.txt), 'O folds the panel away'); await p.keyboard.press('o');
+  await ev(() => { CAREER.care.groom('h0'); }); s = await banner(); ok(/Spend Bay Majesty's 6 training points/i.test(s.txt), 'then the training points: ' + s.txt.slice(0, 90));
   console.log('\nâ€” the guide line');
   s = await ev(() => { const t = FARMTASKS.target(), g = FARM._test.horses[0], st = FARM._test.world().stalls[g.userData.stallI]; return { t, ex: st.x - 1.5, next: FARMTASKS.list.next.kind }; }); ok(s.t && Math.abs(s.t.x - s.ex) < 0.1 && s.next === 'train', 'the guide points at the training board beside that horse\'s box');
   await ev(() => { FARM._test.setPos(0, -12); }); await run(3); ok(await ev(() => { const g = FARM._test.ctx.scene.getObjectByName ? true : true; return FARM.info().objective !== undefined; }), 'the guide line is running');
@@ -46,6 +47,8 @@ let pass = 0, fail = 0; const ok = (c, m) => { if (c) { pass++; console.log(' âœ
   await ev(() => { const C = CAREER.data, e = C.cal.events.find(x => x.kind === 'round' && x.round === C.season.cur); window.__bk = CAREER.book(e.id, 'h0').ok; }); await run(1);
   s = await ev(() => ({ bk: window.__bk, txt: FARM.info().prompt })); ok(s.bk && /leave for the races/.test(s.txt), 'with a race booked the board offers to leave for it: "' + s.txt + '"');
   s = await ev(() => { const t = FARMTASKS.compute(); return t.tasks.filter(x => !x.done).map(x => x.kind).join(','); }); ok(!/book/.test(s) && /prepare|rest|drill/.test(s), 'the "book a race" task is gone (' + s + ')');
+  await ev(() => { window.__d0 = CAREER.data.day; }); await p.keyboard.press('n'); await run(3); ok(await ev(() => CAREER.data.day === window.__d0 + 1), 'with the work done, N ends the day');
+  await p.keyboard.press('n'); await run(0.2); ok(await ev(() => CAREER.data.day === window.__d0 + 1 && /Press again/.test(document.getElementById('farmTask').innerText)), 'with a new morning\'s jobs open, N asks once more first');
   await p.keyboard.press('e'); await run(2); s = await ev(() => ({ panel: FARM.info().panel, trip: FARM.info().trip, txt: document.getElementById('farmPanel').innerText.replace(/\n+/g, ' | ').slice(0, 120) })); ok(s.panel === 'depart' || s.trip, 'E there starts the trip: the departure summary opens (' + s.txt + ')');
   ok(errs.length === 0, 'no page errors: ' + errs.slice(0, 3).join(' | '));
   await b.close(); console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

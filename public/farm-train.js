@@ -1,7 +1,7 @@
 'use strict';
 /* =====================================================================
    FINAL FURLONG — HANDS-ON TRAINING (Phase 6): the farm's training facilities, usable with E
-   Four short, genuinely playable drills. Each one runs the REAL race simulation (sim.js `Race`, one horse, no field, no commentary, nothing drawn from the race
+   Seven short, genuinely playable drills. Each one runs the REAL race simulation (sim.js `Race`, one horse, no field, no commentary, nothing drawn from the race
    scene) so the horse accelerates, tires, settles and starts exactly as it does in a race, with the real controls: W / S set the effort, E settles, Space is the
    push into the stride / the tap on the final-drive beat / the lunge, Shift drives. The horse (with its jockey) is drawn on the farm's exercise oval; the farm and
    race scenes stay separate.
@@ -21,9 +21,32 @@ const FARMTRAIN = (() => {
     endurance: { name: "Endurance (1,200 m)", dist: 1200, where: "oval", tip: "A long, steady run: keep the effort in the comfort zone so the horse is still travelling at the end — breathing room, not maximum speed." },
     settle: { name: "Settling and temperament", dist: 600, where: "oval", tip: "Travel the horse well: keep the effort near the comfort zone (hold E to settle a keen horse) — not fighting it, not dawdling." },
     agility: { name: "Agility and handling", dist: 500, where: "oval", tip: "Steer through the marked gates with A / D (between the cones), keep your speed up round the bends, and make smooth adjustments rather than snatching." },
+    finish: { name: "Finishing drive and lunge", dist: 250, where: "oval", tip: "The last 250 m of a race: build the rhythm (SPACE as the pin crosses the green), hold it, then one lunge right on the line." },
   };
-  const ORDER = { gate: ["gate"], oval: ["accel", "sprint", "endurance", "settle", "agility"] };
-  const POINTS = [{ id: "drill:gate", where: "gate", x: -34.6, z: 27.5, r: 3.4, text: "E — Starting-gate practice (the real start)" }, { id: "drill:oval", where: "oval", x: -6.6, z: 21.0, r: 3.6, text: "E — Exercise oval: acceleration · sprint · endurance · settling · agility" }];
+  // what each drill is for, what to aim at, and which qualities it develops (shown before and after the run)
+  const ABOUT = {
+    gate: { why: "A clean break saves lengths and lets you choose your position.", aim: ["React in under 0.35 s", "Three or more good pushes"], dev: "Stamina of nerve at the start · temperament" },
+    accel: { why: "Teaches the horse to pick up quickly when a gap opens.", aim: ["Within 3% of an ideal run"], dev: "Acceleration · top speed" },
+    sprint: { why: "Speed under pressure, on the beat, over a measured 400 m.", aim: ["Rhythm above 70%", "Five or more on the beat in a row"], dev: "Sprint · top speed" },
+    endurance: { why: "Builds the base for 2,000 m and further.", aim: ["80% of the run in the comfort zone", "35% energy left at the end"], dev: "Endurance · recovery" },
+    settle: { why: "A horse that relaxes keeps its energy for the straight.", aim: ["80% of the run travelling well"], dev: "Temperament" },
+    agility: { why: "Balance for tight bends and quick changes of line.", aim: ["Four of the five gates clean"], dev: "Agility" },
+    finish: { why: "Close races are won by rhythm and by the lunge on the line.", aim: ["Rhythm above 70%", "Head fully down on the line"], dev: "Sprint · acceleration" },
+  };
+  // the targets of the run that was just ridden, and what to work on next, from what was measured
+  function coach(r, grade) {
+    const p = r.p, T = [], t = (ok, txt) => T.push({ ok: !!ok, txt }); let next = "";
+    const zone = r.zoneT > 0 ? r.zoneIn / r.zoneT : 0, rhy = r.rhythmN ? r.momSum / r.rhythmN : 0;
+    if (r.drill === "gate") { const rt = p.stat.reactT, good = r.kicks.filter(k => k === "perfect" || k === "good").length; t(rt != null && rt < 0.35, rt != null ? `Reaction ${rt.toFixed(2)} s (aim under 0.35 s)` : "Reaction: missed the break"); t(good >= 3, `${good} good pushes (aim for 3)`); next = rt == null || rt >= 0.35 ? "Watch the gates, not the bar, once the horse is balanced, and react to the doors." : good < 3 ? "The break is sharp. Now time the pushes: one each stride, in the green." : "Ready for race day. Try it with a keener horse."; }
+    else if (r.drill === "accel") { const v = r.race.clock - (r.t0 || 0), k = r.tRef ? v / r.tRef - 1 : 0; t(k <= 0.03, `${(k * 100).toFixed(1)}% off an ideal run (aim within 3%)`); next = k > 0.03 ? "Bring the effort up over the first four strides instead of all at once, and push on the green." : "Close to ideal. Move on to the 400 m sprint."; }
+    else if (r.drill === "endurance" || r.drill === "settle") { t(zone >= 0.8, `${Math.round(zone * 100)}% in the zone (aim for 80%)`); if (r.drill === "endurance") t(p.S >= 35, `${Math.round(p.S)}% energy left (aim for 35%)`); next = zone < 0.8 ? (p.S < 35 ? "You asked for too much. Set the effort early and leave it alone." : "Small, early changes of effort. Hold E if the horse pulls.") : r.drill === "endurance" ? (p.S < 35 ? "Good rhythm; go half a notch easier for a longer trip." : "It is ready for a longer race.") : "Relaxed and easy. Endurance work will build on this."; }
+    else if (r.drill === "agility") { const n = r.gateScore.filter(x => x > 0.6).length; t(n >= 4, `${n} of ${r.gates.length} gates clean (aim for 4)`); next = n < 4 ? "Look one gate ahead and start the turn early; hold the line instead of correcting at the cones." : "Clean lines. Carry a little more speed next time."; }
+    else { t(rhy >= 0.7, `Rhythm ${Math.round(rhy * 100)}% (aim for 70%)`); if (r.drill === "sprint") t(r.maxStreak >= 5, `Best run of ${r.maxStreak} on the beat (aim for 5)`); else t(r.lungeQ >= 0.8, r.lungeQ >= 0.8 ? "Lunge on the line" : r.lungeQ > 0 ? "Lunge a little off the line" : "No lunge at the line"); next = rhy < 0.7 ? "One push each stride, as the pin crosses the green. Missing one is better than two quick ones." : r.drill === "finish" && r.lungeQ < 0.8 ? "Good rhythm. Hold the lunge until the LUNGE call, right at the post." : "Strong finish. Use it on race day with energy saved for the last 400 m."; }
+    const st = (() => { try { return CAREER.care.status(r.hid); } catch (e) { return null; } })(); if (st && st.fitness < 62) next = `Rest first: fitness is ${Math.round(st.fitness)}. ` + next;
+    return { targets: T, next };
+  }
+  const ORDER = { gate: ["gate"], oval: ["accel", "sprint", "endurance", "settle", "agility", "finish"] };
+  const POINTS = [{ id: "drill:gate", where: "gate", x: -34.6, z: 27.5, r: 3.4, text: "E — Starting-gate practice (the real start)" }, { id: "drill:oval", where: "oval", x: -6.6, z: 21.0, r: 3.6, text: "E — Exercise oval: acceleration · sprint · endurance · settling · agility · finishing" }];
   const cx = () => TR().cx, cz = () => TR().cz, rc = () => (TR().r0 + TR().r1) / 2, per = () => 240 + Math.PI * 2 * rc();
   // a point d metres along the oval's centreline, from the west end of the north straight (heading east)
   function ovalAt(d, out) {
@@ -55,8 +78,8 @@ const FARMTRAIN = (() => {
     const reward = st.fitness < 55 ? `<span style="color:#e8a35a">${h.name} is tired — practice only (rest or feed first)</span>` : st.drilled ? `<span style="color:#c8d2c8">Already counted today — practice only</span>` : `<span style="color:#8fd18f">Counts towards development today (a modest extra; once a day, a few a week)</span>`;
     let t = `<div style="display:flex;justify-content:space-between;align-items:baseline"><b style="font:800 17px var(--font-d,system-ui);letter-spacing:.04em">${M.where === "gate" ? "Starting gate" : "Exercise oval"}</b><span style="font-size:12px;color:#c8d2c8">${CAREER.care.today}</span></div>`;
     t += `<div style="margin:6px 0 2px;font-size:12px;color:#c8d2c8">Horse (1–${hs.length})</div>` + hs.map((x, i) => `<button data-h="${i}" style="${btnCss(i === M.sel)}"><span><kbd style="opacity:.7;margin-right:8px">${i + 1}</kbd>${x.name}</span><span style="opacity:.8">fitness ${Math.round(x.fit)}</span></button>`).join("");
-    if (ORDER[M.where].length > 1) t += `<div style="margin:8px 0 2px;font-size:12px;color:#c8d2c8">Drill</div>` + ORDER[M.where].map((k, i) => `<button data-d="${k}" style="${btnCss(k === M.drill)}"><span><kbd style="opacity:.7;margin-right:8px">${"ABCDE"[i]}</kbd>${DRILLS[k].name}</span><span style="opacity:.8">${DRILLS[k].dist} m${st.best[k] != null ? " · best " + st.best[k] : ""}</span></button>`).join("");
-    t += `<div style="margin:8px 0 4px;font-size:12.5px;line-height:1.45">${d.tip}</div><div style="margin:2px 0 8px;font-size:12px">${reward}${best != null ? " · best " + best + "%" : ""}</div>`;
+    if (ORDER[M.where].length > 1) t += `<div style="margin:8px 0 2px;font-size:12px;color:#c8d2c8">Drill</div>` + ORDER[M.where].map((k, i) => `<button data-d="${k}" style="${btnCss(k === M.drill)}"><span><kbd style="opacity:.7;margin-right:8px">${"ABCDEF"[i]}</kbd>${DRILLS[k].name}</span><span style="opacity:.8">${DRILLS[k].dist} m${st.best[k] != null ? " · best " + st.best[k] : ""}</span></button>`).join("");
+    t += `<div style="margin:8px 0 4px;font-size:12.5px;line-height:1.45"><div style="color:#e8c35a;font-weight:700;margin-bottom:2px">${ABOUT[M.drill].why}</div>${d.tip}<div style="margin-top:5px;color:#c8d2c8">Aim for: ${ABOUT[M.drill].aim.join(" · ")}<br>Develops: ${ABOUT[M.drill].dev}</div></div><div style="margin:2px 0 8px;font-size:12px">${reward}${best != null ? " · best " + best + "%" : ""}</div>`;
     t += `<button data-go="1" style="${btnCss(true)};justify-content:center;font-weight:800"><span>Start ${d.name} <kbd style="opacity:.7;margin-left:6px">Enter</kbd></span></button><button data-x="1" style="${btnCss(false)};justify-content:center"><span>Close <kbd style="opacity:.7;margin-left:6px">Esc</kbd></span></button>`;
     menuEl.innerHTML = t;
     menuEl.querySelectorAll("button[data-h]").forEach(b => b.onclick = () => { M.sel = +b.dataset.h; render(); }); menuEl.querySelectorAll("button[data-d]").forEach(b => b.onclick = () => { M.drill = b.dataset.d; render(); });
@@ -69,7 +92,7 @@ const FARMTRAIN = (() => {
     if (k === "escape") { closeMenu(); return true; }
     if (k === "enter") { go(); return true; }
     const n = parseInt(k, 10); if (n >= 1 && n <= 5 && n <= horseList().length) { M.sel = n - 1; render(); return true; }
-    const li = ORDER[M.where], di = "abcde".indexOf(k); if (di >= 0 && di < li.length) { M.drill = li[di]; render(); return true; }
+    const li = ORDER[M.where], di = "abcdef".indexOf(k); if (di >= 0 && di < li.length) { M.drill = li[di]; render(); return true; }
     return true;
   }
 
@@ -180,11 +203,12 @@ const FARMTRAIN = (() => {
     if (R.drill === "settle" && p.progress > 60) { R.zoneT += SIM_DT; const e = p.eAct, cf = p.comfort(); if (e <= cf + 0.07 && e >= cf - 0.25 && p.v >= 0.72 * p.vmax) R.zoneIn += SIM_DT; }
     if (R.drill === "endurance" && p.progress > 80) { R.zoneT += SIM_DT; const e = p.eAct, cf = p.comfort(); if (e <= cf + 0.07 && e >= cf - 0.25 && p.v >= 0.72 * p.vmax) R.zoneIn += SIM_DT; }
     if (R.drill === "agility") for (const g of R.gates) if (!g.passed && p.progress >= g.d) { g.passed = true; const err = Math.abs((R.lat || 0) - g.tgt), sp = clamp(p.v / (0.75 * p.vmax), 0, 1); g.err = err; g.score = (err <= 1.0 ? 1 : err <= 2.0 ? 0.55 : 0.1) * (0.6 + 0.4 * sp); R.gateScore.push(g.score); R.fb = err <= 1.0 ? "THROUGH!" : err <= 2.0 ? "clipped it" : "missed the gate"; R.fbT = 0.9; }
-    if ((R.drill === "sprint") && race.dist - p.progress <= RHYTHM_AT) { R.rhythmN++; R.momSum += p.mom; R.maxStreak = Math.max(R.maxStreak, p.streak | 0); }
+    if ((R.drill === "sprint" || R.drill === "finish") && race.dist - p.progress <= RHYTHM_AT) { R.rhythmN++; R.momSum += p.mom; R.maxStreak = Math.max(R.maxStreak, p.streak | 0); }
   }
   function judgeEnd() {
     const { race, p } = R;
     if (R.drill === "gate") return p.started && p.progress > 70;
+    if (R.drill === "finish") { if (p.progress < R.D.dist - 0.05 && !p.finished) return false; R.lungeQ = p.stat.lungeQ != null ? p.stat.lungeQ : p.lungeT != null ? p.lungeExt() : 0; return true; }
     return p.progress >= R.D.dist - 0.5 || p.finished;
   }
   function endRun() {
@@ -194,6 +218,7 @@ const FARMTRAIN = (() => {
     else if (R.drill === "endurance") { const zf = R.zoneT > 0 ? R.zoneIn / R.zoneT : 0; grade = 0.65 * zf + 0.35 * clamp(p.S / 55, 0, 1); detail = `${Math.round(zf * 100)}% of the run in the comfort zone · stamina left ${Math.round(p.S)}%`; }
     else if (R.drill === "agility") { const sc = R.gateScore, n = R.gates.length, avg = sc.reduce((a, x) => a + x, 0) / Math.max(1, n); grade = avg; detail = `${sc.filter(x => x > 0.6).length} of ${n} gates cleanly · ${R.gates.map(g => g.passed ? (g.err <= 1 ? "✓" : g.err <= 2 ? "~" : "✗") : "–").join(" ")}`; }
     else if (R.drill === "settle") { grade = R.zoneT > 0 ? R.zoneIn / R.zoneT : 0; detail = `${Math.round(grade * 100)}% of the run travelling well · stamina left ${Math.round(p.S)}%`; }
+    else if (R.drill === "finish") { const avg = R.rhythmN ? R.momSum / R.rhythmN : 0, q = R.lungeQ || 0; grade = 0.55 * clamp(avg / 0.85, 0, 1) + 0.45 * q; detail = `rhythm ${Math.round(avg * 100)}% · ${q >= 0.8 ? "lunge right on the line" : q > 0 ? "lunge mistimed" : "no lunge at the line"}`; }
     else { const avg = R.rhythmN ? R.momSum / R.rhythmN : 0; grade = clamp(0.6 * avg + 0.4 * Math.min(1, R.maxStreak / 10), 0, 1); detail = `rhythm ${Math.round(avg * 100)}% · best run of ${R.maxStreak} on the beat`; }
     grade = clamp(grade, 0, 1); let rw = null; try { rw = CAREER.care.drill(R.hid, R.drill, grade); } catch (e) { console.error(e); }
     const word = grade >= 0.85 ? "Excellent" : grade >= 0.65 ? "Good" : grade >= 0.4 ? "Fair" : "Keep practising";
@@ -203,7 +228,8 @@ const FARMTRAIN = (() => {
       const rows = rw.gains.filter(x => x.add > 0).map(x => { const a = rw.after.rows.find(r => r.k === x.k), pct = Math.round((a.prog || 0) * 100); return `<div style="display:flex;align-items:center;gap:8px;margin:3px 0;font-size:12.5px"><span style="width:104px;text-align:left">${lab[x.k] || x.k}</span><span style="flex:1;height:8px;background:rgba(255,255,255,.14);border-radius:5px;overflow:hidden"><i style="display:block;height:100%;width:${pct}%;background:#e8c35a"></i></span><span style="width:150px;text-align:right">${x.points ? `<b style="color:#8fd18f">+${x.points} → ${a.v}</b>` : pct + "% to next"} · ${a.rem} to potential</span></div>`; }).join("");
       rtext = `<div style="margin-top:6px;text-align:left"><div style="font:800 11.5px var(--font-d,system-ui);letter-spacing:.1em;color:#e8c35a">DEVELOPMENT</div>${rows}<div style="margin-top:6px;font-size:12px;color:#c8d2c8">Overall <b>${rw.after.pctOfPotential}%</b> of potential · ${rw.after.remaining} points of headroom left · form: <b>${rw.after.form}</b> · load ${rw.after.load}${rw.setback ? ' · <span style="color:#e8a35a">the hard work left the horse sore</span>' : ""}</div><div style="font-size:11.5px;color:#a9b4a9">Fitness −3. Development comes over weeks and seasons — a few sessions never max a horse out.</div></div>`;
     }
-    R.result = { grade, word, detail, rw }; R.resAt = R.t; const el = hudEl.querySelector("#ftRes"); el.hidden = false;
+    const co = coach(R, grade); rtext = `<div style="text-align:left;margin:8px 0 4px">${co.targets.map(x => `<div style="font-size:13px;margin:2px 0;color:${x.ok ? "#8fd18f" : "#e8b98a"}">${x.ok ? "✓" : "○"} ${x.txt}</div>`).join("")}</div>${rtext}<div style="margin-top:10px;padding:8px 11px;border-radius:8px;background:rgba(232,195,90,.1);border-left:3px solid #e8c35a;text-align:left;font-size:12.5px;line-height:1.4"><b style="color:#e8c35a">Next session</b> ${co.next}</div>`;
+    R.result = { grade, word, detail, rw, coach: co }; R.resAt = R.t; const el = hudEl.querySelector("#ftRes"); el.hidden = false;
     el.innerHTML = `<div style="background:rgba(14,22,18,.96);border:1px solid rgba(232,195,90,.7);border-radius:16px;padding:22px 28px;min-width:min(420px,90vw);max-width:min(560px,94vw);text-align:center"><div style="font:800 13px var(--font-d,system-ui);letter-spacing:.12em;color:#e8c35a">${R.D.name.toUpperCase()}</div><div style="font:900 44px var(--font-d,system-ui);margin:6px 0">${Math.round(grade * 100)}%</div><div style="font:700 17px var(--font-d,system-ui)">${word}</div><div style="margin:8px 0;font-size:13px;color:#c8d2c8">${detail}</div><div style="font-size:13px;min-height:18px">${rtext}</div><button id="ftDone" style="margin-top:14px;pointer-events:auto;cursor:pointer;font:800 14px var(--font-d,system-ui);letter-spacing:.06em;text-transform:uppercase;padding:11px 20px;border-radius:10px;border:1px solid rgba(232,195,90,.7);background:linear-gradient(90deg,#e8c35a,#d9a93a);color:#1a1405">Back to the farm <kbd style="opacity:.6">Enter</kbd></button></div>`;
     el.querySelector("#ftDone").onclick = () => finishRun();
   }

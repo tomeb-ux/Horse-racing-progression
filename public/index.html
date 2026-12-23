@@ -324,6 +324,9 @@ body.live3d .panel{background:rgba(10,16,13,0.84);}
 .res-photo.dnf{background:rgba(226,91,74,0.2);border-color:rgba(226,91,74,0.6);color:#ff8a75;}
 .res-place small{font-size:0.45em;color:var(--fg-dim);}
 .res-summary{width:min(640px,100%);padding:12px 16px;font-size:14px;line-height:1.5;text-align:center;}
+.rv{margin-top:10px;padding-top:10px;border-top:1px solid rgba(255,255,255,.1);text-align:left;font-size:13.5px;line-height:1.45}
+.rv-h{font-family:var(--font-d);font-weight:800;color:var(--fg);margin-bottom:3px}.rv ol{margin:0 0 6px 18px;padding:0}.rv li{margin:2px 0;color:#d5ddd6}.rv-c{color:#f0d58c;margin:4px 0}.rv-g{color:#9fd6ae;margin:4px 0}
+.rv-n{margin-top:7px;padding:8px 11px;border-radius:8px;background:rgba(232,195,90,.1);border-left:3px solid var(--accent)}.rv-n b{margin-right:6px}
 .res-summary b{color:var(--accent);font-family:var(--font-d);}
 .res-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:8px;width:min(680px,100%);}
 .res-cell{background:rgba(14,20,16,0.88);border:1px solid var(--panel-line);border-radius:8px;padding:9px 11px;}
@@ -3023,10 +3026,12 @@ const audio = (() => {
     ensure,
     get on() { return !!ctx; }, get ctx() { return ctx; }, get out() { return master; },
     commDuck(on, level) { duckT = on ? 1 : 0; if (on) commLvl = level || 1; },
+    duck: 1,
     tick() { ensure(); burst(880, 0.12, 0.12, "sine"); },
     gate() {
       ensure(); if (!ctx) return;
       // the gate bell, the steel crash of the doors and a lift from the crowd
+      if (typeof SFX !== "undefined" && SFX.play("gates", 0.95)) { burst(2093, 0.6, 0.06, "sine"); burst(90, 0.35, 0.2, "triangle"); return; }          // the recorded doors, a bell and the thump of the field jumping
       burst(3000, 0.18, 0.5, "noise"); burst(160, 0.3, 0.35, "square"); burst(90, 0.4, 0.3, "triangle"); burst(2093, 0.6, 0.08, "sine");
       setTimeout(() => burst(1200, 0.25, 0.2, "noise"), 60); setTimeout(() => burst(700, 0.35, 0.16, "noise"), 110);
       this.roar(0.55);
@@ -3059,7 +3064,7 @@ const audio = (() => {
       hoofBudget = 0;
       if (!ctx || !race) return;
       duckK += (duckT - duckK) * Math.min(1, dt * 6); if (!duckT && duckK < 0.01) commLvl = 0;
-      const duckF = 1 - Math.max(0.12, 0.3 - 0.035 * commLvl) * duckK;     // excited calls duck the crowd less
+      const duckF = this.duck = 1 - Math.max(0.12, 0.42 - 0.05 * commLvl) * duckK;     // excited calls duck the crowd less
       const p = race.player, running = race.state === "running";
       const sN = Math.min(1, p.v / 19);
       const wT = running ? (Math.pow(sN, 2.2) * (camMode === 1 ? 0.2 : 0.12)) * (1 + 0.35 * cam.rush + 0.08 * Math.max(0, cam.accS)) + (cam.crazy || 0) * 0.35 : 0;
@@ -3100,6 +3105,9 @@ const audio = (() => {
       if (running && p.v > 6 && !p.finished && lastBreathPh < 0.62 && ph >= 0.62) {
         const effortN = clamp((p.eAct - 0.5) / 0.5, 0, 1), tired = clamp(p.F / 80 + (p.S < 20 ? (20 - p.S) / 40 : 0), 0, 1);
         const vol = (0.025 + 0.05 * effortN + 0.05 * tired) * (camMode === 1 ? 1.4 : 1);
+        // one recorded breath per stride: light when it is travelling well, harsher and longer as it tires
+        const B = [[0.74, 0.22], [1.10, 0.21], [1.53, 0.21], [1.95, 0.19], [2.34, 0.2], [2.70, 0.21], [3.45, 0.18], [4.18, 0.23]][(Math.random() * 8) | 0];
+        if (typeof SFX !== "undefined" && SFX.play("breath", (0.1 + 0.22 * effortN + 0.42 * tired) * (camMode === 1 ? 1.35 : camMode === 0 ? 0.85 : 0.4) * duckF, { at: B[0], dur: B[1] * (1 + 0.35 * tired), rate: 1.06 - 0.16 * tired + Math.random() * 0.05 })) { lastBreathPh = ph; crowdHi.gain.value = 0; return; }
         const t = ctx.currentTime, src = ctx.createBufferSource(); src.buffer = noiseBuf;
         const bp = ctx.createBiquadFilter(); bp.type = "bandpass"; bp.frequency.value = 520 + 260 * (1 - tired); bp.Q.value = 1.2;
         const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + 0.04); g.gain.exponentialRampToValueAtTime(0.0005, t + 0.16 + 0.1 * tired);
@@ -3818,7 +3826,7 @@ function startReplay(kind, auto) {
   const t0 = Math.max(range[0], kA - (dramatic ? 3.3 : 3.9)), t1 = Math.min(range[1], Math.min(tLast + 0.6, kB + 1.6));
   // freeze-frame on the instant the first of the photo pair reaches the line
   const freezeT = dramatic && near && (photo || kind === "photo") ? Math.min(p.finishTime, near.finishTime) : null;
-  Object.assign(RP, { on: true, r, auto, t: t0, t0, t1, tLast, focus, near, nd, photo, close, dramatic,
+  Object.assign(RP, { on: true, after: null, r, auto, t: t0, t0, t1, tLast, focus, near, nd, photo, close, dramatic,
     slowA: kA - (dramatic ? 0.7 : 0.4), slowB: kB + 0.15, slowSpeed: dramatic ? (photo ? 0.25 : 0.32) : 0.5,
     freezeT, freezeLeft: 1.8, realT: 0, frozen: false, camD: null, bannerShown: false, roared: false,
     manual: !auto, paused: false, userSpeed: 1, zoom: 1, zc: null, measure: true, lineT: kA, key: near ? [p, near] : [p] });
@@ -3841,7 +3849,7 @@ function endReplay() {
   if (!RP.on) return;
   RP.on = false; camera.clearViewOffset(); camera.updateProjectionMatrix(); finishNear.forEach(m => m.visible = true);
   if (race) { race.horses.forEach(h => { h.yawD = null; h.curv = null; h.latS = null; }); updateHorseMeshes(0); }
-  show("results");
+  const after = RP.after; RP.after = null; if (after) after(); else show("results");
 }
 function replayBanner() {
   const R = RP, r = R.r, p = r.player, fo = r.finishOrder, place = fo.indexOf(p) + 1;
@@ -4210,6 +4218,7 @@ function startRace(cfg) {
   if (typeof VENUES !== "undefined") VENUES.use(race.trk, cfg);
   buildShots(race.trk); drawMinimapBase();
   spawnHorseMeshes(race);
+  if (typeof SFX !== "undefined") SFX.prime(["murmur", "roar", "cheer", "gates", "breath"]);
   try { WEATHERFX.begin(race); } catch (e) { console.error(e); }                                  // Phase 22: wet-track spray and cloud shadows (built before the gates open)
   if (menuHorseMesh) { world.remove(menuHorseMesh); menuHorseMesh = null; }
   show("racing");
@@ -4231,7 +4240,7 @@ function startRace(cfg) {
   if (typeof GFX !== "undefined") GFX.applyPending();                // an AUTO change queued during the last race lands here, behind the loading gates
   try { renderer.compile(scene, camera); } catch (e) {}
   if (typeof GFX !== "undefined") GFX.autoReset(3);                   // the first seconds compile shaders and upload: not judged
-  if (typeof PRESENT !== "undefined" && PRESENT.wantParade(cfg)) PRESENT.parade(race);   // optional, skippable
+  if (typeof PRESENT !== "undefined") PRESENT.open(race);   // the introduction and the mounting yard: optional, skippable
 }
 
 /* Post-race analysis from telemetry */
@@ -4272,7 +4281,8 @@ function raceSummary(r) {
   if ((st.bendExtra || 0) > 12) lines.push(`Lost about ${Math.round(st.bendExtra)} m racing wide around the final bend.`);
   if (st.urges > 8) lines.push(`${st.urges} urges — the horse started to resent it.`);
   if (!lines.length) lines.push(place === 1 ? `<b>Well ridden</b> — a controlled, efficient race.` : `A steady, even effort — pace it to find a little more at the end.`);
-  return { html: lines.join(" "), r400, rankAt, last400, last200 };
+  const rv = typeof RACEDAY !== "undefined" ? RACEDAY.reviewHtml(r) : "";
+  return { html: (rv ? lines.filter(l => !/Missed the start|Slowly away|Gave away|Covered |stamina in hand|stuck in traffic|No rhythm taps|Never found|short of stamina|racing wide/.test(l)).slice(0, 3) : lines).join(" ") + rv, r400, rankAt, last400, last200 };
 }
 function drawPositionGraph(r) {
   const c = $("resGraph"), g = c.getContext("2d"), W = c.width, H = c.height;
@@ -4388,7 +4398,10 @@ function finishRace(r) {
   setTimeout(() => {
     if (race !== r || r.state !== "done" || ui.state !== "racing") return;
     const next = () => { if (race !== r) return; if (settings.autoReplay && r.rec.n) startReplay(close ? "photo" : "finish", true); else show("results"); };
-    if (typeof PRESENT !== "undefined" && settings.celebrate !== false && PRESENT.wantCelebration(r)) PRESENT.celebrate(r, next); else next();
+    const wantC = typeof PRESENT !== "undefined" && settings.celebrate !== false && PRESENT.wantCelebration(r);
+    // a big win runs in the order a broadcast would: the finish again in slow motion, then the enclosure and the trophy, then the results
+    if (wantC && place === 1 && r.rec.n && typeof RACEDAY !== "undefined" && RACEDAY.level(r.cfg) >= 4) { startReplay(close ? "photo" : "finish", true); if (RP.on) { RP.after = () => { if (race === r) PRESENT.celebrate(r, () => { if (race === r) show("results"); }); }; return; } }
+    if (wantC) PRESENT.celebrate(r, next); else next();
   }, 900 + (typeof COMM !== "undefined" ? COMM.holdMs() : 0));
 }
 raceHooks.done = () => finishRace(race);
@@ -4574,6 +4587,7 @@ function frame(now) {
   frameN++;
   PERF.sim = 0;
   if (typeof GFX !== "undefined") GFX.autoTick(rawDt, !!(race && (ui.state === "racing" || ui.state === "replay")) || !!(typeof PRESENT !== "undefined" && PRESENT.mode) || ui.state === "farm" || !!(typeof FARM !== "undefined" && FARM.showcase), !(ui.state === "farm" || (typeof FARM !== "undefined" && FARM.showcase)), ui.state === "racing" && !!race && (race.state === "running" || race.state === "done"));   // last: a race is LIVE (gates open until the results): AUTO queues its changes until after it
+  if (typeof RACEDAY !== "undefined") RACEDAY.sound(dt);
   if (ui.state === "pause" || document.hidden) { renderer.render(scene, camera); return; }
   // the farm: its own scene and camera; nothing of the race world is updated or drawn (and the farm is not touched during a race)
   if (ui.state === "farm" && typeof FARM !== "undefined" && FARM.active) { FARM.frame(dt); perfFrame(rawDt, performance.now() - tF0); return; }
@@ -4657,6 +4671,7 @@ else boot();
 <script src="venues.js"></script>
 <script src="weatherfx.js"></script>
 <script src="sfx.js"></script>
+<script src="raceday.js"></script>
 <script src="presentation.js"></script>
 <script src="stable3d.js"></script>
 <script src="scenes.js"></script>

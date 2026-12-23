@@ -805,7 +805,7 @@ class Horse {
     const r1 = this.raceDist - this.progress;
     const crossT = m => race.clock - (m - r1) / Math.max(0.1, fwdV);
     if (this.stat.t800 == null && r1 <= 800) this.stat.t800 = crossT(800);
-    if (this.stat.t400 == null && r1 <= 400) this.stat.t400 = crossT(400);
+    if (this.stat.t400 == null && r1 <= 400) { this.stat.t400 = crossT(400); this.stat.s400 = this.S; }
     if (this.stat.t200 == null && r1 <= 200) this.stat.t200 = crossT(200);
     if (this.stat.r400 == null && r1 <= 400) this.stat.r400 = this.rank;
     if (this.stat.r100 == null && r1 <= 100) { this.stat.r100 = this.rank; this.stat.leadAt100 = this.rank === 1; }
