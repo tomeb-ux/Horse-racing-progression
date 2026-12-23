@@ -141,7 +141,7 @@ const FARMLIFE = (() => {
   const SIGNS = [["training", "TRAINING", 12.6, -21.2, 0], ["track", "TRACK", -9.6, 21.6, Math.PI], ["recovery", "RECOVERY", -15.6, -21.6, 0], ["comfort", "COMFORT", 0.2, -21.6, 0], ["feed", "FEED ROOM", 27.4, -16.9, Math.PI], ["gates", "GATES", -35.4, 23.2, Math.PI / 2], ["vet", "VET", 29.5, 3.6, Math.PI]];
   function buildUpgrades() {
     disposeUpgrades(); let lv = {}; try { lv = CAREER.data.fac || {}; } catch (e) {}
-    const W = 1024, H = 512, cvs = document.createElement("canvas"); cvs.width = W; cvs.height = H; const g = cvs.getContext("2d"); g.fillStyle = "#1f2d25"; g.fillRect(0, 0, W, H);
+    const W = 1024, H = 512, cvs = document.createElement("canvas"); cvs.width = W; cvs.height = H; const g = cvs.getContext("2d"); g.fillStyle = "#1f2d25"; g.fillRect(0, 0, W, H); g.fillStyle = "#fff"; g.fillRect(0, H - 6, 6, 6);          // a white corner for the plain painted parts
     SIGNS.forEach((s, i) => { const x = (i % 4) * 256, y = Math.floor(i / 4) * 256, l = lv[s[0]] | 0; g.fillStyle = "#223a2e"; g.fillRect(x + 6, y + 6, 244, 244); g.strokeStyle = "#c8a24a"; g.lineWidth = 6; g.strokeRect(x + 10, y + 10, 236, 236); g.fillStyle = "#f4efe2"; g.font = "800 40px Archivo, Inter, Arial, sans-serif"; g.textAlign = "center"; g.fillText(s[1], x + 128, y + 110, 216);
       for (let k = 0; k < 3; k++) { g.fillStyle = k < l ? "#e8c35a" : "rgba(255,255,255,.2)"; g.beginPath(); g.arc(x + 78 + k * 50, y + 175, 16, 0, 6.3); g.fill(); } });
     upTex = new THREE.CanvasTexture(cvs); upTex.encoding = THREE.sRGBEncoding; upTex.anisotropy = 4;
@@ -150,12 +150,13 @@ const FARMLIFE = (() => {
       const q = [[0, 2, 3, 1], [2, 4, 5, 3], [4, 6, 7, 5], [6, 0, 1, 7], [1, 3, 5, 7], [0, 6, 4, 2]]; for (const f of q) idx.push(base + f[0], base + f[1], base + f[2], base + f[0], base + f[2], base + f[3]); base += 8; };
     SIGNS.forEach((s, i) => { const [k, , x, z, ry] = s, y = F.heightAt(x, z); box(x, y, z, 0.12, 1.5, 0.12, 0x6b5238, 0);                                              // the post
       const bx0 = x, bz0 = z + 0.09 * Math.cos(ry), sx = 0.9; const c = new THREE.Color(0xffffff).convertSRGBToLinear(), co = Math.cos(ry), si = Math.sin(ry), u0 = (i % 4) / 4, u1 = u0 + 0.25, v0 = 1 - (Math.floor(i / 4) + 1) / 2, v1 = v0 + 0.5;
-      const P = [[-0.45, 1.5], [0.45, 1.5], [0.45, 1.05], [-0.45, 1.05]]; for (const [lx, ly] of P) { pos.push(x + lx * co, y + ly, z - lx * si + 0.08); }
-      uv.push(u0, v1, u1, v1, u1, v0, u0, v0); for (let q = 0; q < 4; q++) col.push(1, 1, 1); idx.push(base, base + 1, base + 2, base, base + 2, base + 3, base, base + 2, base + 1, base, base + 3, base + 2); base += 4;
+      for (const f of [1, -1]) {                                                       // the board has a readable face on both sides, clear of the post
+        for (const [lx, ly] of [[-0.45, 1.5], [0.45, 1.5], [0.45, 1.05], [-0.45, 1.05]]) pos.push(x + f * lx * co + f * 0.075 * si, y + ly, z - f * lx * si + f * 0.075 * co);
+        uv.push(u0, v1, u1, v1, u1, v0, u0, v0); for (let q = 0; q < 4; q++) col.push(1, 1, 1); idx.push(base, base + 2, base + 1, base, base + 3, base + 2); base += 4; }
       // props by level: painted rail markers / cones / a flag, spread by the sign
       const l = lv[k] | 0; for (let n = 0; n < l; n++) box(x + 0.8 + n * 0.5, y, z + 0.3 * (n % 2), 0.22, 0.3 + 0.15 * n, 0.22, [0xe8c35a, 0xf2efe6, 0xb53a30][n], 0); });
     const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); geo.setAttribute("color", new THREE.Float32BufferAttribute(col, 3)); geo.setIndex(idx); geo.computeVertexNormals();
-    const mat = new THREE.MeshBasicMaterial({ map: upTex, vertexColors: true, side: THREE.DoubleSide }); upMesh = new THREE.Mesh(geo, mat); upMesh.frustumCulled = false; F.scene.add(upMesh);
+    const mat = new THREE.MeshStandardMaterial({ map: upTex, vertexColors: true, roughness: 0.8 }); upMesh = new THREE.Mesh(geo, mat); upMesh.frustumCulled = false; F.scene.add(upMesh);
   }
   function frame(dt) { if (!F) return; if (upMesh) upMesh.visible = F.cam.position.y < 16;      // the signs are small: not drawn from the high whole-property views
     stepAnim(dt); stepOut(dt); stepNpcs(dt); }

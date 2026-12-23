@@ -143,9 +143,11 @@ const FARMTASKS = (() => {
   function enter() { ensureBanner(); try { buildBoard(); } catch (e) { console.error(e); } lastKey = ""; boardKey = ""; acc = 99; }
   function leave() { disposeBoard(); if (el) el.hidden = true; list = null; }
   function dispose() { leave(); if (el) { el.remove(); el = null; } F = null; }
+  // shown only while you are free to walk about: never over a menu, a drill, the wash, a drive or a panel (checked every frame, so nothing overlaps for a moment)
+  function vis() { if (!F || !el) return false; const show = has() && F.place() === "out" && !F.uiHidden(); if (el.hidden === show) { el.hidden = !show; if (show) acc = 99; } return show; }
   function frame(dt) {
     if (!F || !el) return; if (armT > 0) { armT -= dt; if (armT <= 0) { armT = 0; lastKey = ""; } } acc += dt; if (acc < 0.4) return; acc = 0;
-    const show = has() && F.place() === "out" && !F.uiHidden(); el.hidden = !show; if (!show) return;
+    if (!vis()) return;
     list = compute(); render(); drawBoard();
   }
   function points() {
@@ -159,6 +161,6 @@ const FARMTASKS = (() => {
     F.openPanel("calendar"); return true;
   }
   const target = () => { if (!list) return null; const w = whereOf(list.next); return w ? { x: w.x, z: w.z } : null; };
-  return { init, enter, leave, dispose, frame, key, endDay, handOver, nextRace, points, interact, target, compute, whereOf, get list() { return list; }, get board() { return board; }, get spot() { return spot; }, get el() { return el; } };
+  return { init, enter, leave, dispose, frame, vis, key, endDay, handOver, nextRace, points, interact, target, compute, whereOf, get list() { return list; }, get board() { return board; }, get spot() { return spot; }, get el() { return el; } };
 })();
 if (typeof module !== "undefined" && module.exports) module.exports = FARMTASKS;

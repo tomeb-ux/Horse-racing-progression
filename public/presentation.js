@@ -358,7 +358,7 @@ const PRESENT = (() => {
     return !!((meta && (meta.major || meta.crown)) || (w === r.player && flagship(r.cfg)) || (w === r.player && meta));
   }
   function trophyMesh(kind) {
-    const g = new THREE.Group(), gold = new THREE.MeshStandardMaterial({ color: kind === "silver" ? 0xd9dde0 : 0xe3b54a, roughness: 0.18, metalness: 1 });
+    const g = new THREE.Group(), gold = new THREE.MeshStandardMaterial({ color: new THREE.Color(kind === "silver" ? 0xe6eaee : 0xf0b93c).convertSRGBToLinear(), roughness: 0.24, metalness: 0.45, emissive: new THREE.Color(kind === "silver" ? 0x2a2d30 : 0x4a3208).convertSRGBToLinear() });
     const prof = [[0, 0], [0.16, 0], [0.16, 0.04], [0.06, 0.08], [0.04, 0.24], [0.05, 0.3], [0.17, 0.4], [0.2, 0.52], [0.19, 0.6], [0.21, 0.62], [0, 0.62]].map(([x, y]) => new THREE.Vector2(x, y));
     const cup = new THREE.Mesh(new THREE.LatheGeometry(prof, 40), gold); cup.castShadow = true; g.add(cup);
     const nH = kind === "three" ? 3 : 2;
@@ -423,7 +423,7 @@ const PRESENT = (() => {
     m.position.set(c.x - c.hx * 0.4 - c.nx * 0.9, 0.05, c.z - c.hz * 0.4 - c.nz * 0.9); m.rotation.set(0, S.encYaw - Math.PI / 2, 0);
     animateWalk(m, 0.1 + 0.02 * Math.sin(S.t * 1.3), dt, { rest: 1, cel, look: Math.sin(S.t * 0.8) * 0.18, blow: 0.3, still: 1 });
     const st = S.straps[0]; poseStrapper(st, st.q.x, 0.05, st.q.z, S.encYaw + 0.25, 0, w, false);
-    S.guests.forEach((g, i) => { const k = Math.sin(S.t * (9 + i) + i * 2), up = Math.max(0, Math.sin(S.t * 0.9 + i * 1.7)); g.hip.position.y = 0.92 + 0.02 * Math.abs(Math.sin(S.t * 3 + i)); g.armL.rotation.set(-1.25 - 0.9 * up, 0, 0.42 + 0.1 * k); g.armR.rotation.set(-1.25 - 0.9 * up, 0, -0.42 - 0.1 * k); g.torso.rotation.y = 0.08 * k; });
+    S.guests.forEach((g, i) => { const k = Math.sin(S.t * (9 + i) + i * 2), up = Math.max(0, Math.sin(S.t * 0.9 + i * 1.7)); g.hip.position.y = 0.92 + 0.02 * Math.abs(Math.sin(S.t * 3 + i)); g.armL.rotation.set(-1.0 - 0.2 * up, 0, 0.27 + 0.07 * k); g.armR.rotation.set(-1.0 - 0.2 * up, 0, -0.27 - 0.07 * k); g.torso.rotation.y = 0.08 * k; });
     const q = c, a = 0.35 - t * 0.075, R = 9.2; _q2.set(c.x - q.nx * Math.cos(a) * R + q.hx * (Math.sin(a) * R + 3), 2.25, c.z - q.nz * Math.cos(a) * R + q.hz * (Math.sin(a) * R + 3));
     return { tp: _q2, tl: new THREE.Vector3(c.x + q.hx * 1.9 + q.nx * 0.9, 0.95, c.z + q.hz * 1.9 + q.nz * 0.9), fov: 38 };
   }

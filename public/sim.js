@@ -941,8 +941,8 @@ const STRIDE_W = 0.27, STRIDE_OK = 0.4;
 const LUNGE_TTL = 0.9, LUNGE_M = 0.8, LUNGE_UP = 0.12, LUNGE_HOLD = 0.42, LUNGE_END = 0.72;
 const DIFF = {
   easy:   { iq: 0.2,  react: [1.0, 1.6],  pacingErr: 0.36, kickErr: 280, consistency: 0.42, rhythm: 0.2,  hold: 0 },
-  medium: { iq: 0.46, react: [0.65, 1.1], pacingErr: 0.2,  kickErr: 160, consistency: 0.64, rhythm: 0.42, hold: 0 },
-  hard:   { iq: 0.88, react: [0.3, 0.55], pacingErr: 0.06, kickErr: 60,  consistency: 0.88, rhythm: 0.72, hold: 0.0 },
+  medium: { iq: 0.68, react: [0.46, 0.8], pacingErr: 0.12, kickErr: 100, consistency: 0.77, rhythm: 0.6,  hold: 0 },
+  hard:   { iq: 0.97, react: [0.24, 0.42], pacingErr: 0.03, kickErr: 30,  consistency: 0.96, rhythm: 0.9,  hold: 0.0 },
 };
 // a style is only a starting preference: pos 0 = lead … 1 = last
 const STYLE = {

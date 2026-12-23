@@ -104,12 +104,15 @@ const FARMGROUND = (() => {
     for (const c of list) { const d = Math.hypot(cam.x - c.cx, cam.z - c.cz) - c.rad, vis = d < farD; c.hi.visible = vis && (!c.lo || d < nearD); if (c.lo) c.lo.visible = vis && d >= nearD; }
   }
   // low-poly shrub / boulder / tuft geometry (own; freed in dispose)
-  function shrubGeo(top, base, seed, bloom) {
-    const g = new THREE.IcosahedronGeometry(0.62, 1), P = g.attributes.position, c = new Float32Array(P.count * 3), a = lin(base), b = lin(top), lt = a.clone().lerp(lin(0xa9b88a), 0.35), col = new THREE.Color();
-    for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i), n = 0.72 + 0.5 * fbm(x * 1.3 + seed, y * 1.3 + z, 1e6, seed | 0, 2); P.setXYZ(i, x * n * 1.25, y * n * 0.82 + 0.45, z * n * 1.25);
-      const spot = bloom && y > -0.15 && fbm(x * 5.5 + seed * 3, y * 5.5 + z * 5.5, 1e6, (seed * 5) | 0, 2) > 0.68;
-      col.copy(a).lerp(lt, clamp(y + 0.55, 0, 1)); if (spot) col.copy(b); const f = 0.85 + 0.3 * hash(Math.round(x * 9), Math.round(z * 9), seed | 0); c[i * 3] = col.r * f; c[i * 3 + 1] = col.g * f; c[i * 3 + 2] = col.b * f; }
-    g.setAttribute("color", new THREE.BufferAttribute(c, 3)); g.computeVertexNormals(); return g;
+  function shrubGeo(top, base, seed, bloom) {                                      // a dark, uneven heart with small leaves standing out of it, and blossom at the tips
+    const pos = [], nor = [], col = [], rn = k => hash(k, seed * 17 + 3, 77), A = lin(base), LT = A.clone().lerp(lin(0xb4c48e), 0.4), TOP = lin(top), c = new THREE.Color(), v = new THREE.Vector3(), n = new THREE.Vector3(), t = new THREE.Vector3(), w = new THREE.Vector3();
+    const rad = d => 0.72 + 0.5 * fbm(d.x * 1.3 + seed, d.y * 1.3 + d.z, 1e6, seed | 0, 2), at = (d, r, o) => o.set(d.x * r * 0.78, d.y * r * 0.5 + 0.42, d.z * r * 0.78);
+    const core = new THREE.IcosahedronGeometry(1, 1), P = core.attributes.position; for (let i = 0; i < P.count; i++) { n.fromBufferAttribute(P, i).normalize(); at(n, rad(n) * 0.84, v); pos.push(v.x, v.y, v.z); nor.push(n.x, n.y, n.z); const f = 0.42 + 0.3 * clamp(n.y + 0.5, 0, 1); col.push(A.r * f, A.g * f, A.b * f); } core.dispose();
+    for (let i = 0; i < 210; i++) { const y = 1 - 1.55 * (i + 0.5) / 210, q = Math.sqrt(1 - y * y), th = i * 2.39996 + rn(i) * 0.5; n.set(Math.cos(th) * q, y, Math.sin(th) * q); at(n, rad(n) * (0.78 + 0.12 * rn(i + 500)), v);
+      const fl = bloom && y > -0.25 && rn(i + 900) > 0.7, L = fl ? 0.085 : 0.17 + 0.1 * rn(i + 300), W2 = fl ? 0.045 : 0.035; t.set(n.x + (rn(i + 40) - 0.5) * 1.5, n.y * 0.6 + 0.25 + (rn(i + 60) - 0.5) * 0.7, n.z + (rn(i + 80) - 0.5) * 1.5).normalize(); if (fl) t.copy(n); w.set(rn(i + 11) - 0.5, rn(i + 12) - 0.5, rn(i + 13) - 0.5).cross(t).normalize().multiplyScalar(W2); if (fl) v.addScaledVector(n, 0.13);
+      const m = [v.x + t.x * L * 0.45, v.y + t.y * L * 0.45, v.z + t.z * L * 0.45], e = [v.x + t.x * L, v.y + t.y * L, v.z + t.z * L]; c.copy(A).lerp(LT, clamp(0.25 + 0.55 * n.y + 0.5 * rn(i + 700), 0, 1)); if (fl) c.copy(TOP); const f = 0.8 + 0.35 * rn(i + 21);
+      for (const [x, yy, z, k] of [[v.x, v.y, v.z, 0.75], [m[0] + w.x, m[1] + w.y, m[2] + w.z, 1], [m[0] - w.x, m[1] - w.y, m[2] - w.z, 1], [m[0] - w.x, m[1] - w.y, m[2] - w.z, 1], [m[0] + w.x, m[1] + w.y, m[2] + w.z, 1], [e[0], e[1], e[2], 1.12]]) { pos.push(x, yy, z); nor.push(n.x, Math.max(n.y, 0.15), n.z); col.push(c.r * f * k, c.g * f * k, c.b * f * k); } }
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3)); return g;
   }
   function rockGeo() {
     const g = new THREE.IcosahedronGeometry(0.6, 1), P = g.attributes.position, c = new Float32Array(P.count * 3), col = new THREE.Color();

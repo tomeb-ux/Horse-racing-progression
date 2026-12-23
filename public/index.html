@@ -325,7 +325,7 @@ body.live3d .panel{background:rgba(10,16,13,0.84);}
 .res-place small{font-size:0.45em;color:var(--fg-dim);}
 .res-summary{width:min(640px,100%);padding:12px 16px;font-size:14px;line-height:1.5;text-align:center;}
 .rv{margin-top:10px;padding-top:10px;border-top:1px solid rgba(255,255,255,.1);text-align:left;font-size:13.5px;line-height:1.45}
-.rv-h{font-family:var(--font-d);font-weight:800;color:var(--fg);margin-bottom:3px}.rv ol{margin:0 0 6px 18px;padding:0}.rv li{margin:2px 0;color:#d5ddd6}.rv-c{color:#f0d58c;margin:4px 0}.rv-g{color:#9fd6ae;margin:4px 0}
+.rv:first-child{border-top:0;margin-top:0;padding-top:0}.rv-h{font-family:var(--font-d);font-weight:800;color:var(--fg);margin-bottom:3px}.rv ol{margin:0 0 6px 18px;padding:0}.rv li{margin:2px 0;color:#d5ddd6}.rv-c{color:#f0d58c;margin:4px 0}.rv-g{color:#9fd6ae;margin:4px 0}
 .rv-n{margin-top:7px;padding:8px 11px;border-radius:8px;background:rgba(232,195,90,.1);border-left:3px solid var(--accent)}.rv-n b{margin-right:6px}
 .res-summary b{color:var(--accent);font-family:var(--font-d);}
 .res-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:8px;width:min(680px,100%);}
@@ -1867,11 +1867,10 @@ function jockeyGeos() {
   JG.iron = new THREE.TorusGeometry(0.045, 0.008, 6, 12);
   JG.cloth = new THREE.CylinderGeometry(0.43, 0.43, 0.5, 24, 1, true, Math.PI / 2 - 1.38, 2.76); JG.cloth.rotateZ(Math.PI / 2);
   JG.saddle = new THREE.CylinderGeometry(0.41, 0.41, 0.34, 18, 1, true, Math.PI / 2 - 0.7, 1.4); JG.saddle.rotateZ(Math.PI / 2);
-  JG.girth = new THREE.TorusGeometry(0.5, 0.025, 6, 22);
   JG.blob = new THREE.PlaneGeometry(3.1, 1.4);
   Object.values(JG).forEach(g => { if (g && g.userData) g.userData.shared = true; });
   JG.mats = { skin: new THREE.MeshStandardMaterial({ color: 0xc99a78, roughness: 0.7 }), white: new THREE.MeshStandardMaterial({ color: 0xf0ece4, roughness: 0.8 }),
-    boot: new THREE.MeshStandardMaterial({ color: 0x141110, roughness: 0.35, metalness: 0.1 }), leather: new THREE.MeshStandardMaterial({ color: 0x2b1d14, roughness: 0.5 }),
+    boot: new THREE.MeshStandardMaterial({ color: 0x141110, roughness: 0.35, metalness: 0.1 }), leather: new THREE.MeshStandardMaterial({ color: new THREE.Color(0x4a3020).convertSRGBToLinear(), roughness: 0.5 }),
     metal: new THREE.MeshStandardMaterial({ color: 0xb8b8b8, roughness: 0.3, metalness: 0.8 }), goggle: new THREE.MeshStandardMaterial({ color: 0x0b0d10, roughness: 0.15, metalness: 0.5 }),
     blob: new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false }) };
   JG.ready = true; return JG;
@@ -2137,6 +2136,26 @@ function buildJockeyGeometryQ(def, ck) {
   return out;
 }
 const horseMatCache = {};
+// the number cloth: the number is on both sides, behind the rider's leg, the right way up
+function clothTex(txt) {
+  const c = document.createElement("canvas"); c.width = 512; c.height = 216; const g = c.getContext("2d"); g.fillStyle = "#f2efe6"; g.fillRect(0, 0, 512, 216); g.strokeStyle = "#c9c4b4"; g.lineWidth = 4; g.strokeRect(5, 5, 502, 206);
+  g.fillStyle = "#15181c"; g.font = "800 86px Archivo, Inter, Arial, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
+  if (txt) for (const [u, a] of [[0.135, Math.PI / 2], [0.865, -Math.PI / 2]]) { g.save(); g.translate(u * 512, 0.36 * 216); g.rotate(a); g.fillText(txt, 0, 4, 120); g.restore(); }
+  const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; t.anisotropy = 4; return t;
+}
+// the girth: a flat strap that follows this horse's own barrel, from under the saddle cloth on one side to the other (body-bone space)
+function girthGeo(geo, jb) {
+  const P = geo.attributes.position, SI = geo.attributes.skinIndex, SW = geo.attributes.skinWeight, X = 0.15, N = 24, A0 = 1.3, r = new Float32Array(N + 1).fill(0), cy = -0.08, pos = [], idx = [];
+  for (let i = 0; i < P.count; i++) {
+    if (SI.getX(i) !== HBI.body || SW.getX(i) < 0.95 || Math.abs(P.getX(i) - jb[0] - X) > 0.09) continue;
+    const y = P.getY(i) - jb[1] - cy, z = P.getZ(i), a = (Math.atan2(z, y) + Math.PI * 2) % (Math.PI * 2), k = Math.round((a - A0) / (Math.PI * 2 - 2 * A0) * N); if (k >= 0 && k <= N) r[k] = Math.max(r[k], Math.hypot(y, z));
+  }
+  for (let k = 0; k <= N; k++) if (!r[k]) { let a = k, b = k; while (a > 0 && !r[a]) a--; while (b < N && !r[b]) b++; r[k] = r[a] && r[b] ? (r[a] + r[b]) / 2 : r[a] || r[b] || 0.36; }
+  for (let k = 0; k <= N; k++) { const R = Math.max((r[Math.max(0, k - 1)] + r[k] * 2 + r[Math.min(N, k + 1)]) / 4, r[k]), a = A0 + (Math.PI * 2 - 2 * A0) * k / N, s = Math.sin(a), c = Math.cos(a);
+    for (const [dx, o] of [[-0.047, -0.006], [-0.04, 0.009], [0.04, 0.009], [0.047, -0.006]]) pos.push(X + dx, cy + c * (R + o), s * (R + o)); }
+  for (let k = 0; k < N; k++) for (let j = 0; j < 3; j++) { const a = k * 4 + j, b = a + 4; idx.push(a, b, a + 1, a + 1, b, b + 1); }
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
+}
 function buildHorse(def, cloth) {
   const HG = buildHorseGeometry(def), J = HG.joints, JGs = jockeyGeos(), M = JGs.mats;
   const g = new THREE.Group();
@@ -2158,10 +2177,10 @@ function buildHorse(def, cloth) {
   const mk = horseKey(def), mc = (!def._preview && horseMatCache[mk]) || (horseMatCache[def._preview ? "_p" : mk] = { silks: new THREE.MeshStandardMaterial({ color: new THREE.Color(def.silk).convertSRGBToLinear(), roughness: 0.55 }),
     cap: new THREE.MeshStandardMaterial({ color: new THREE.Color(def.silk).convertSRGBToLinear().multiplyScalar(0.55), roughness: 0.4 }) });
   const numKey = "cl" + (cloth || 0);
-  const clothMat = markerCache[numKey] || (markerCache[numKey] = new THREE.MeshStandardMaterial({ map: boardTex(cloth ? String(cloth) : "", "#f2efe6", "#15181c", 256, 128, 92), roughness: 0.85, side: THREE.DoubleSide }));
+  const clothMat = markerCache[numKey] || (markerCache[numKey] = new THREE.MeshStandardMaterial({ map: clothTex(cloth ? String(cloth) : ""), roughness: 0.85, side: THREE.DoubleSide }));
   const cl = new THREE.Mesh(JGs.cloth, clothMat); cl.position.set(-0.02, -0.02, 0); cl.scale.set(1, 0.7, 0.88); body.add(cl);
   const sd = new THREE.Mesh(JGs.saddle, M.leather); sd.position.set(0.06, 0.0, 0); sd.scale.set(1, 0.72, 0.88); body.add(sd);
-  const gr = new THREE.Mesh(JGs.girth, M.leather); gr.rotation.y = Math.PI / 2; gr.scale.set(0.785 * 0.88, 0.79, 1); gr.position.set(0.36, -0.06, 0); body.add(gr);
+  const gr = new THREE.Mesh(HG.girth || (HG.girth = girthGeo(HG.geo, J.body)), M.leather); body.add(gr);
   // jockey: one skinned mesh; its bones hang off the horse's body bone so the rider moves with the horse
   const JK = buildJockeyGeometry(def);
   const jb = JK_BONES.map(n => { const b = new THREE.Bone(); b.name = "jk_" + n; return b; });
@@ -2707,14 +2726,23 @@ function placeHorseMesh(h, prog, laneF, latV, v, dt) {
   h.curv = h.curv == null || dt == null ? curvT : h.curv + (curvT - h.curv) * Math.min(1, dt * 3);
   h.latS = h.latS == null || dt == null ? latV : h.latS + (latV - h.latS) * Math.min(1, dt * 5);
 }
+/* Hard work shows on the coat: sweat comes up on the neck, behind the elbow and on the flanks once a horse is really tired, and after the line the
+   flanks heave and slowly settle. Read from the horse's own fatigue; at most one horse gets its own coat material per frame, and only near the camera. */
+let coatTurn = false;
+function hardWork(h, F, v, dt) {
+  const u = h.mesh.userData, s = Math.max(0, Math.min(1, (F - 30) / 45)); if (!u.coatU) { if (s < 0.08 || coatTurn || settings.quality === "low" || (u.lod && u.lod.cur > 1) || camera.position.distanceToSquared(h.mesh.position) > 1600) return; coatTurn = true; }
+  const U = horseCoat(h.mesh); if (!U) return; const pull = Math.max(0, Math.min(1, 1 - v / 11));
+  U.uSweat.value += (Math.max(U.uSweat.value, 0.85 * s) - U.uSweat.value) * Math.min(1, dt * 0.5);
+  U.uBreath.value += ((0.35 + pull * (0.5 + 0.9 * s)) - U.uBreath.value) * Math.min(1, dt * 1.5); U.uBrPh.value = (U.uBrPh.value + dt * 6.2832 * (0.35 + 0.95 * s + 0.3 * pull)) % 6.2832;
+}
 function updateHorseMeshes(dt) {
-  if (!race) return;
+  if (!race) return; coatTurn = false;
   race.horses.forEach(h => {
     if (!h.mesh) return;
     placeHorseMesh(h, h.progress, h.laneF, h.latV, h.v, dt);
     h.rideN += ((h.mpRide != null ? h.mpRide : rideState(h)) - h.rideN) * Math.min(1, dt * 2.2);   // smooth posture transitions
     const inFinal = h.raceDist - h.progress < RHYTHM_AT;
-    animateHorse(h.mesh, h.phase, Math.min(1, h.v / h.vmax), h.eAct, h.F / 100, h.rideN, h.curv, dt, h, h.latS, h.accel, inFinal ? h.mom : 0, h.restrainLvl, h.relax);
+    animateHorse(h.mesh, h.phase, Math.min(1, h.v / h.vmax), h.eAct, h.F / 100, h.rideN, h.curv, dt, h, h.latS, h.accel, inFinal ? h.mom : 0, h.restrainLvl, h.relax); hardWork(h, h.F, h.v, dt);
   });
 }
 

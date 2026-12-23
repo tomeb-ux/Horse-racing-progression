@@ -25,7 +25,7 @@ const FARMTRAIN = (() => {
   };
   // what each drill is for, what to aim at, and which qualities it develops (shown before and after the run)
   const ABOUT = {
-    gate: { why: "A clean break saves lengths and lets you choose your position.", aim: ["React in under 0.35 s", "Three or more good pushes"], dev: "Stamina of nerve at the start · temperament" },
+    gate: { why: "A clean break saves lengths and lets you choose your position.", aim: ["React in under 0.35 s", "Three or more good pushes"], dev: "Starting · temperament" },
     accel: { why: "Teaches the horse to pick up quickly when a gap opens.", aim: ["Within 3% of an ideal run"], dev: "Acceleration · top speed" },
     sprint: { why: "Speed under pressure, on the beat, over a measured 400 m.", aim: ["Rhythm above 70%", "Five or more on the beat in a row"], dev: "Sprint · top speed" },
     endurance: { why: "Builds the base for 2,000 m and further.", aim: ["80% of the run in the comfort zone", "35% energy left at the end"], dev: "Endurance · recovery" },
