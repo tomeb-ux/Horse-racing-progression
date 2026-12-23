@@ -26,7 +26,8 @@ let pass = 0, fail = 0; const ok = (c, m) => { if (c) { pass++; console.log(' âœ
       // keep it level with the leader of the others (a contrived photo: only the finish matters here)
       if (!window.__rival && race.dist - P.progress < 60) window.__rival = race.horses.filter(h => h !== P && !h.finished).sort((a, c) => c.progress - a.progress)[0];
       const o = window.__rival;
-      if (o && !o.finished) { P.progress = o.progress - 0.15; P.v = o.v; P.laneF = Math.min(NLANES - 1, o.laneF + 1.2); }
+      if (o && !o.finished && race.dist - P.progress > 3) { P.progress = o.progress - 0.15;   // (the last 3 m are its own: moving it by hand across the line would falsify the recording)
+        P.v = o.v; P.laneF = Math.min(NLANES - 1, o.laneF + 1.2); }
       if (lunged == null && P.ttl() <= 0.27) { lunged = riderPress(race, P); pressFeedback(lunged); }
       __step(1);
       maxNeck = Math.max(maxNeck, P.mesh.userData.lunge || 0);

@@ -7,6 +7,8 @@ let html = fs.readFileSync(path.join(pub, 'index.html'), 'utf8');
 const inline = (file) => '<script>\n' + fs.readFileSync(path.join(pub, file), 'utf8').replace(/<\/script/gi, '<\\/script') + '\n</script>';
 const swap = (from, to) => { if (!html.includes(from)) throw new Error('build-single: missing ' + from); html = html.replace(from, () => to); };
 swap(`<script>window.THREE || document.write('<script src="vendor/three.min.js"><\\/script>');</script>`, '<script>window.FF_STANDALONE = true;</script>');
+// three.js r128 itself, embedded so the file opens without an internet connection (the same version index.html loads from the CDN)
+swap('<script crossorigin="anonymous" src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>', inline('vendor/three.min.js'));
 swap('<script src="sim.js"></script>', inline('sim.js'));
 swap('<script src="season.js"></script>', inline('season.js'));
 swap('<script src="calls.js"></script>', inline('calls.js'));

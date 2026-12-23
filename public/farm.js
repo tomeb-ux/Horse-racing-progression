@@ -225,7 +225,7 @@ const FARM = (() => {
       if (hasCareer()) {
         const b = CAREER.booking();
         if (b) { const o = FARMDAY.objective(); txt = o.main || `Booked: ${b.name} — take ${b.horse} to the horse float`; sub = o.step ? `Race day · step ${o.step} of ${o.of} · ${b.name}` : `Booked: ${b.name}`; if (o.skippable) sub += " · K to skip the routine and go now";
-          const dl = (b.day | 0) - (CAREER.data.day | 0); if (dl > 1 && (o.step | 0) <= 1) { sub = `${b.name} · in ${dl} days`; txt = `You can leave early: take ${b.horse} to the horse float (K goes now)`; } }
+          const dl = (b.day | 0) - (CAREER.data.day | 0); if (dl > 1 && (o.step | 0) <= 1) { sub = `${b.name} · in ${dl} days`; txt = `To leave early: ${o.main ? o.main.charAt(0).toLowerCase() + o.main.slice(1) : "take " + b.horse + " to the horse float"} (K goes now)`; } }
         else txt = "";                                     // booking a race is on the daily panel
       } else txt = "Create your first horse from the Career hub";
     } catch (e) { console.error(e); }

@@ -1772,10 +1772,11 @@ class Race {
     const capF = 20 * 330;
     this.recFull = { cap: capF, n: 0, k: 0, t: new Float32Array(capF), d: new Float32Array(capF * H * REC_F) };
   }
-  record() {
+  record(last) {
     const R = this.rec;
     if (this.clock > R.stopT) return;
-    R.k ^= 1; if (R.k) return;
+    R.k ^= 1; if (R.k && !last) return;                                  // (the last step is always kept: a horse finishing last must be seen to reach the line)
+    if (last && R.n && R.t[(R.head - 1 + R.cap) % R.cap] >= this.clock) return;
     const i = R.head; R.t[i] = this.clock;
     let o = i * this.horses.length * REC_F;
     for (const h of this.horses) {
@@ -1853,7 +1854,7 @@ class Race {
       h.finished = true; h.finishTime = this.clock + (this.dist - h.progress) / Math.max(h.v, 6); this.finishOrder.push(h);
     });
     this.finishOrder.sort((a, b) => a.finishTime - b.finishTime);
-    this.state = "done";
+    this.record(true); this.state = "done";
     this.emit("done");
   }
 }

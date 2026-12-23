@@ -124,7 +124,7 @@ let pass = 0, fail = 0; const ok = (c, m) => { if (c) { pass++; console.log(' �
   const stages = []; const mark = async () => { const st = await ev(() => FARMDAY.stage()); if (stages[stages.length - 1] !== st) stages.push(st); if (process.env.P6_DEBUG) console.log('   [stage]', st, await ev(() => FARM.info().objective.replace(/\s+/g, ' ').slice(-70))); return st; };
   await ev(() => { CAREER.cancelBooking(); for (const id of ['h0', 'h1', 'h2']) CAREER.care.unprepare(id); FARM._test.horses.forEach(g => FARMCARE.tackFor(g)); FARM._test.setPos(1, -0.5); FARM._test.step(0.05, 2); }); await mark();
   await step(0.05, 12); s = await ev(() => FARM.info().objective); ok(/calendar/i.test(s), 'before booking the objective says to check the calendar'); await book(0, 'h1'); await step(0.05, 12); await mark();
-  s = await ev(() => FARM.info().objective); ok(/step 1 of 7/.test(s) && /Copper Coast's box 2/.test(s), `the objective panel updates: "${s.replace(/\s+/g, ' ').slice(0, 120)}"`);
+  s = await ev(() => FARM.info().objective); ok(/step 1 of 7|in \d+ days/.test(s) && /Copper Coast's box 2/.test(s), `the objective panel updates: "${s.replace(/\s+/g, ' ').slice(0, 120)}"`);
   await toStall(1); await mark(); s = await ev(() => FARM.info().objective); ok(/step 2 of 7/.test(s) && /Tack up/.test(s), 'at the box: step 2 — prepare');
   await key('e', 0.05, 3); await key('4', 0.05, 8); await run(5); await mark(); s = await ev(() => FARM.info().objective); ok(/step 3 of 7/.test(s) && /Lead Copper Coast out/.test(s), 'tacked up: step 3 — lead out');
   await key('5', 0.05, 12); await run(5); await mark(); s = await ev(() => FARM.info().objective); ok(/step 4 of 7/.test(s) && /float/.test(s), 'out of the box: step 4 — walk to the float');
