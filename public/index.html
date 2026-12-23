@@ -162,6 +162,13 @@ kbd{background:rgba(255,255,255,0.1);border:1px solid rgba(255,255,255,0.2);bord
 .effort-act{position:absolute;top:0;left:0;bottom:0;background:linear-gradient(90deg,#5fc97e,#e8c35a 62%,#e25b4a);border-radius:9px;transform-origin:left;}
 .effort-fill{position:absolute;top:6px;left:0;bottom:6px;background:rgba(255,255,255,0.22);transform-origin:left;}
 .effort-pin{position:absolute;top:-2px;bottom:-2px;width:3px;background:#fff;border-radius:2px;box-shadow:0 0 6px rgba(0,0,0,0.7);}
+.effort-guide{position:absolute;top:20px;width:0;height:0;margin-left:-6px;border-left:6px solid transparent;border-right:6px solid transparent;border-bottom:8px solid var(--accent);transition:left .35s;filter:drop-shadow(0 1px 2px rgba(0,0,0,.8));}
+.effort-guide::after{content:"PACE";position:absolute;left:-14px;top:8px;width:28px;text-align:center;font-size:8px;font-weight:700;letter-spacing:.1em;color:var(--accent);}
+.effort-wrap{position:relative;padding-bottom:15px;}
+.hud-cond{font-family:var(--font-d);font-weight:900;font-size:13px;letter-spacing:.09em;text-transform:uppercase;margin:7px 0 2px;transition:color .25s;}
+.hud-cond small{display:block;font-family:var(--font-b,inherit);font-weight:500;font-size:11px;letter-spacing:0;text-transform:none;color:var(--fg-dim);margin-top:1px;min-height:14px;}
+.meter.slim{margin-top:5px;} .meter.slim .bar{height:4px;} .meter.slim .lab{font-size:9px;opacity:.8;}
+#hudKeys{transition:opacity .8s;} #hudKeys.gone{opacity:0;}
 .effort-foot{display:flex;justify-content:space-between;font-size:10px;color:var(--fg-dim);margin-top:4px;letter-spacing:0.06em;}
 .effort-foot .comf{font-weight:700;}
 .ride-row{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap;min-height:20px;}
@@ -509,14 +516,14 @@ body.touch #touchUI{display:flex;}
     </div>
     <div class="panel hud-bl">
       <div class="speed-line"><span class="speed-val" id="hSpeed">0</span><span class="speed-unit">km/h</span><span class="speed-acc" id="hAcc"></span></div>
+      <div class="hud-cond" id="hCond">Travelling well<small id="hCondSub"></small></div>
       <div class="meter"><div class="lab"><span>Stamina</span><span id="hStamV">100</span></div><div class="bar" id="hStamBar"><i id="hStam"></i></div></div>
-      <div class="meter"><div class="lab"><span>Fatigue</span><span id="hFatV">0</span></div><div class="bar"><i id="hFat" style="background:#b5673f;"></i></div></div>
-      <div class="meter"><div class="lab"><span>Sprint reserve</span><span id="hSprV">100</span></div><div class="bar"><i id="hSpr" style="background:#6aa7e8;"></i></div></div>
-      <div class="fat-warn" id="hFatWarn">Horse tiring badly</div>
+      <div class="meter"><div class="lab"><span>Finishing kick</span><span id="hSprV">100</span></div><div class="bar"><i id="hSpr" style="background:#6aa7e8;"></i></div></div>
+      <div class="meter slim"><div class="lab"><span>Fatigue</span><span id="hFatV">0</span></div><div class="bar"><i id="hFat" style="background:#b5673f;"></i></div></div>
     </div>
     <div class="panel hud-bc">
       <div class="effort-top"><span>Effort <span id="hEffAsk" style="color:var(--fg-dim)"></span></span><b id="hEff">50%</b><span class="zone" id="hZone">Relaxed</span></div>
-      <div class="effort-track">
+      <div class="effort-wrap"><div class="effort-track">
         <div class="effort-zones">
           <i style="width:40%;background:#5fc97e;"></i><i style="width:20%;background:#9ccf6a;"></i>
           <i style="width:15%;background:#e8c35a;"></i><i style="width:10%;background:#e8964a;"></i>
@@ -526,8 +533,8 @@ body.touch #touchUI{display:flex;}
         <div class="effort-act" id="hEffAct" style="width:50%;"></div>
         <div class="effort-fill" id="hEffFill" style="width:50%;"></div>
         <div class="effort-pin" id="hEffPin" style="left:50%;"></div>
-      </div>
-      <div class="effort-foot"><span id="hudKeys">W/S effort (tap = fine) · E settle · Q check · Space urge · Shift drive · A/D steer (tap = nudge)</span><span class="comf" id="hComfTxt"></span></div>
+      </div><div class="effort-guide" id="hGuide" style="left:70%;"></div></div>
+      <div class="effort-foot"><span id="hudKeys">W/S effort (tap = fine) · E settle · Q check · Space urge · Shift drive · A/D steer (tap = nudge)</span></div>
       <div class="ride-row"><span class="rchip settle" id="rcSettle">Settled <i><b id="rcSettleB"></b></i></span><span class="rchip keen" id="rcKeen">Keen <i><b id="rcKeenB"></b></i></span><span class="rchip check" id="rcCheck">Checking</span><span class="rchip side" id="rcSide">No room</span><span class="rchip knack" id="rcKnack">In its element</span><span class="rchip bal" id="rcBal">Balance <i><b id="rcBalB"></b></i></span></div>
     </div>
     <div class="panel tmeter" id="startMeter" hidden>
@@ -538,7 +545,7 @@ body.touch #touchUI{display:flex;}
       <div class="start-eff" id="smTraits"></div>
     </div>
     <div class="panel tmeter" id="rhythmBar" hidden>
-      <div class="tm-label" id="rbLabel">FINAL DRIVE · tap <kbd>Space</kbd> as the pin crosses the green <b id="comboTxt"></b></div>
+      <div class="tm-label" id="rbLabel">DRIVE WITH HIS STRIDE · <kbd>Space</kbd> as his hind legs push <b id="comboTxt"></b></div>
       <div class="tm-track rhythm" id="rbTrack"><div class="tm-pin" id="rbPin"></div></div>
       <div class="tm-track lunge" id="rbLunge" hidden><div class="lg-arm" id="lgArm"></div><div class="lg-zone" id="lgZone"></div><span class="lg-post">▮</span><div class="tm-pin" id="lgPin"></div></div>
       <div class="tm-sync"><i id="rbSync"></i></div>
@@ -1419,12 +1426,12 @@ const HB_PARENT = { body: "root", pelvis: "body", neck1: "body", neck2: "neck1",
 const HORSE_FZ = 0.19, HORSE_HZ = 0.205;
 const HORSE_BX = 0.86, HORSE_NECK_SHIFT = 0.84 * (HORSE_BX - 1);   // body length ≈ height at the withers
 const HORSE_SHIFTED = { neck2: 1, head: 1 };
-const HLEG_F = [[0.74, 1.46, .17, .17, .13], [0.76, 1.24, .16, .185, .135], [0.73, 1.09, .13, .17, .12], [0.70, 0.975, .11, .14, .10],
+const HLEG_F = [[0.74, 1.46, .16, .16, .095], [0.755, 1.24, .155, .18, .118], [0.73, 1.09, .13, .165, .114], [0.70, 0.975, .11, .14, .10],
   [0.70, 0.86, .085, .10, .085], [0.71, 0.72, .065, .07, .066], [0.72, 0.61, .054, .055, .058], [0.72, 0.545, .063, .056, .064],
   [0.72, 0.48, .046, .05, .05], [0.72, 0.37, .034, .047, .039], [0.72, 0.27, .036, .049, .041], [0.72, 0.205, .05, .056, .052],
   [0.745, 0.15, .04, .04, .042], [0.77, 0.10, .045, .042, .047], [0.785, 0.074, .055, .05, .057], [0.80, 0.036, .061, .057, .065],
   [0.81, 0.006, .064, .058, .068], [0.81, 0.0, .003, .003, .003]];
-const HLEG_H = [[-0.70, 1.48, .22, .24, .18], [-0.70, 1.26, .22, .25, .19], [-0.66, 1.09, .18, .22, .15], [-0.62, 0.975, .13, .16, .11],
+const HLEG_H = [[-0.74, 1.48, .20, .24, .13], [-0.735, 1.27, .235, .275, .158], [-0.68, 1.09, .19, .225, .142], [-0.63, 0.975, .128, .158, .108],
   [-0.70, 0.83, .085, .12, .085], [-0.78, 0.69, .062, .072, .066], [-0.84, 0.585, .056, .078, .061], [-0.85, 0.50, .045, .05, .05],
   [-0.84, 0.37, .034, .048, .039], [-0.83, 0.27, .036, .05, .041], [-0.83, 0.205, .05, .056, .052], [-0.805, 0.15, .04, .04, .042],
   [-0.78, 0.10, .044, .042, .047], [-0.765, 0.074, .054, .05, .056], [-0.75, 0.036, .06, .056, .063], [-0.74, 0.006, .062, .056, .066], [-0.74, 0.0, .003, .003, .003]];
@@ -1551,7 +1558,7 @@ function horseLoft(G, rings, radial, weightFn, colorFn, opts) {
     const ex = 2 / (R.n || 2.2), wts = weightFn(R.c, k);
     for (let j = 0; j < radial; j++) {
       const th = j / radial * TAU, cs = Math.cos(th), sn = Math.sin(th);
-      const sx = Math.sign(cs) * Math.pow(Math.abs(cs), ex) * R.wid, sy = Math.sign(sn) * Math.pow(Math.abs(sn), ex) * (sn >= 0 ? R.top : R.bot);
+      const sx = Math.sign(cs) * Math.pow(Math.abs(cs), ex) * R.wid * (R.tap && sn < 0 ? 1 + R.tap * sn : 1), sy = Math.sign(sn) * Math.pow(Math.abs(sn), ex) * (sn >= 0 ? R.top : R.bot);
       const shear = R.shear ? Math.max(0, sy) * R.shear : 0;
       const x = R.c[0] + U.x * sy, y = R.c[1] + U.y * sy, z = R.c[2] + sx + shear;
       pos.push(x, y, z);
@@ -1610,9 +1617,9 @@ function buildHorseGeometryQ(def, ck) {
   const rings = arr => arr.map(r => ({ c: [r[0], r[1], r[5] || 0], top: r[2], bot: r[3], wid: r[4] }));
   // ---- body: buttock → hindquarters → loin → barrel → girth → withers → shoulder → breast ----
   const Q = L.quarters, C = L.chest, Bb = L.barrel;
-  const BODY = [[-1.23, 1.44, .02, .03, .02], [-1.20, 1.43, .12 * Q, .16 * Q, .12 * Q], [-1.13, 1.41, .21 * Q, .30 * Q, .245 * Q], [-1.01, 1.395, .27 * Q, .40 * Q, .335 * Q],
-    [-0.85, 1.385, .29 * Q, .45 * Q, .37 * Q], [-0.67, 1.38, .28, .42, .365 * Q], [-0.47, 1.36, .245, .34 * Bb, .325 * Bb], [-0.25, 1.33, .245, .405 * Bb, .345 * Bb],
-    [0.0, 1.31, .26, .465, .365 * Bb], [0.22, 1.32, .28, .505, .36 * C], [0.42, 1.36, .33, .485, .34 * C], [0.60, 1.38, .34, .455, .325 * C],
+  const BODY = [[-1.23, 1.44, .02, .03, .02], [-1.20, 1.43, .12 * Q, .16 * Q, .12 * Q], [-1.13, 1.41, .21 * Q, .25 * Q, .235 * Q], [-1.01, 1.395, .27 * Q, .315 * Q, .33 * Q],
+    [-0.85, 1.385, .29 * Q, .365 * Q, .372 * Q], [-0.67, 1.38, .28, .365, .365 * Q], [-0.47, 1.36, .245, .325 * Bb, .325 * Bb], [-0.25, 1.33, .245, .405 * Bb, .345 * Bb],
+    [0.0, 1.31, .26, .45, .365 * Bb], [0.22, 1.32, .28, .492, .36 * C], [0.42, 1.36, .33, .485, .34 * C], [0.60, 1.38, .34, .455, .325 * C],
     [0.76, 1.38, .30, .42 * C, .31 * C], [0.88, 1.36, .24, .37 * C, .265 * C], [0.97, 1.33, .15, .27 * C, .18 * C], [1.01, 1.31, .04, .08, .05]]
     .map((r, i) => i === 0 || i === 15 ? r : [r[0], r[1], r[2], r[3], r[4] * (i > 11 ? 0.9 : 0.87)]);   // a thoroughbred is narrow: ~0.6 m across the barrel
   // surface anatomy (side view, unscaled x): shoulder and arm muscles, scapula, breast, ribs, flank, point of hip,
@@ -1639,9 +1646,9 @@ function buildHorseGeometryQ(def, ck) {
     if (up > 0.85 && Math.abs(z) < 0.05 && x < -0.45 && x > -1.05) d -= 0.005;               // a slight gutter along a fit horse's croup
     return d;
   };
-  part("scale"); horseLoft(G, rings(BODY).map(r => (r.n = 2.35, r)), 56,
+  part("scale"); horseLoft(G, rings(BODY).map(r => (r.n = 2.35, r.tap = 0.34 * clamp((-0.45 - r.c[0]) / 0.35, 0, 1), r)), 56,
     c => { const t = clamp((c[0] + 0.62) / 0.42, 0, 1); return t <= 0 ? [[HBI.pelvis, 1]] : t >= 1 ? [[HBI.body, 1]] : [[HBI.body, t], [HBI.pelvis, 1 - t]]; },
-    (k, sn, cs, x, y, z) => coatAt(sn, x, y, z), { sub: 3, disp: (x, y, z, nx, ny, nz) => 2.0 * bodyDisp(x, y, z, nx, ny, nz), ao: 6 });
+    (k, sn, cs, x, y, z) => coatAt(sn, x, y, z), { sub: 3, disp: (x, y, z, nx, ny, nz) => 2.35 * bodyDisp(x, y, z, nx, ny, nz), ao: 8 });
   // ---- neck: from inside the shoulder, rising to the poll; crest on top, throat below ----
   const nb = J.neck1, nk = L.neck, NP = (x, y) => [nb[0] + (x - nb[0]) * nk, nb[1] + (y - nb[1]) * nk];
   const NECK = [[0.60, 1.42, .2, .2, .18], [0.84, 1.53, .23, .245, .2], [1.02, 1.70, .19, .22, .17], [1.18, 1.88, .155, .175, .14],
@@ -1659,7 +1666,7 @@ function buildHorseGeometryQ(def, ck) {
       + 0.009 * Math.exp(-((vr - 0.25) ** 2) / 0.06) * Math.sin(t * Math.PI)   // splenius
       + 0.007 * Math.exp(-((vr - 0.72) ** 2) / 0.02) * (1 - t));               // crest
   };
-  part("neck"); horseLoft(G, rings(NECK).map(r => (r.n = 2.1, r)), 40, neckW, (k, sn, cs, x, y, z) => coatAt(sn * 0.6, x, y, z), { sub: 3, disp: (x, y, z, nx, ny, nz) => 1.5 * neckDisp(x, y, z, nx, ny, nz), ao: 6 });
+  part("neck"); horseLoft(G, rings(NECK).map(r => (r.n = 2.1, r)), 40, neckW, (k, sn, cs, x, y, z) => coatAt(sn * 0.6, x, y, z), { sub: 3, disp: (x, y, z, nx, ny, nz) => 1.9 * neckDisp(x, y, z, nx, ny, nz), ao: 8 });
   // ---- head: poll → jowl → face → muzzle, straight profile, deep jowl, defined jaw ----
   const hs = L.head, P0 = [J.head[0] + 0.0, J.head[1] + 0.01], ang = -0.80, hl = 0.66 * hs, dx = Math.cos(ang), dy = Math.sin(ang);
   const HP = u => [P0[0] + dx * hl * u, P0[1] + dy * hl * u];
@@ -1785,7 +1792,7 @@ function buildHorseGeometryQ(def, ck) {
         d += 0.014 * Math.exp(-((y - 0.565) ** 2) / 0.0010) * back;                              // accessory carpal bone
         d += 0.005 * Math.exp(-((y - 0.68) ** 2) / 0.0004) * inner;                              // chestnut
       } else {
-        d += 0.012 * Math.exp(-((y - 0.86) ** 2) / 0.008) * (back * 0.7 + lat * 0.6);            // gaskin
+        d += 0.012 * Math.exp(-((y - 0.86) ** 2) / 0.008) * (back * 0.8 + lat * 0.7);            // gaskin
         d += 0.026 * Math.exp(-((y - 0.635) ** 2) / 0.0016) * back;                              // point of hock
         d += 0.007 * Math.exp(-((y - 0.545) ** 2) / 0.0012) * front;                             // front of the hock
       }
@@ -1863,31 +1870,57 @@ function jockeyGeos() {
    low-frequency tonal variation, fine hair relief that fades out with distance (no shimmer), and a little gloss
    variation; mane and tail hair moves with the wind of the gallop. */
 const HORSE_U = { uTime: { value: 0 }, uHairWind: { value: 0.4 } };
-const HORSE_MAT = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.56, metalness: 0.0, skinning: true, clearcoat: 0.14, clearcoatRoughness: 0.5 });
+// per-horse coat state (a horse only gets its own material when it is actually wet, sweating or blowing: see horseCoat)
+const COAT_DRY = () => ({ uWetA: { value: new THREE.Vector4(0, 0, 0, 0) }, uWetL: { value: 0 }, uSweat: { value: 0 }, uBreath: { value: 0.35 }, uBrPh: { value: 0 } });
+const COAT_U0 = COAT_DRY();
+const HORSE_MAT = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.54, metalness: 0.0, skinning: true, clearcoat: 0.14, clearcoatRoughness: 0.48 });
 try { HORSE_MAT.sheen = new THREE.Color(0.10, 0.095, 0.085); } catch (e) {}
-HORSE_MAT.onBeforeCompile = sh => {
-  Object.assign(sh.uniforms, HORSE_U);
-  sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute float hair; varying vec3 vBindP; varying float vHair; uniform float uTime, uHairWind;")
+const coatShader = own => sh => {
+  Object.assign(sh.uniforms, HORSE_U, own);
+  sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute float hair; varying vec3 vBindP; varying float vHair; uniform float uTime, uHairWind, uBreath, uBrPh;")
     .replace("#include <begin_vertex>", `#include <begin_vertex>
       vBindP = position; vHair = hair;
+      { float rib = smoothstep(-0.52, -0.2, position.x) * (1.0 - smoothstep(0.1, 0.42, position.x)) * smoothstep(0.86, 1.05, position.y) * (1.0 - smoothstep(1.42, 1.6, position.y));   // the ribs and flank rise and fall
+        transformed += objectNormal * rib * uBreath * 0.013 * sin(uBrPh); }
       if (hair > 0.5) { float w = uHairWind; transformed.z += (sin(uTime * 11.0 + position.y * 22.0 + position.x * 9.0) * 0.010 + sin(uTime * 17.0 + position.x * 31.0) * 0.004) * w; transformed.y += sin(uTime * 9.0 + position.x * 17.0) * 0.004 * w; }`);
   sh.fragmentShader = sh.fragmentShader.replace("#include <common>", `#include <common>
-      varying vec3 vBindP; varying float vHair;
+      varying vec3 vBindP; varying float vHair; uniform vec4 uWetA; uniform float uWetL, uSweat, uTime;
       float ffH(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.yzx + 33.33); return fract((p.x + p.y) * p.z); }   // sine-free hash: stable on every GPU
       float ffN3(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
         return mix(mix(mix(ffH(i), ffH(i + vec3(1, 0, 0)), f.x), mix(ffH(i + vec3(0, 1, 0)), ffH(i + vec3(1, 1, 0)), f.x), f.y), mix(mix(ffH(i + vec3(0, 0, 1)), ffH(i + vec3(1, 0, 1)), f.x), mix(ffH(i + vec3(0, 1, 1)), ffH(i + vec3(1, 1, 1)), f.x), f.y), f.z); }
-      vec3 ffBump(vec3 surf_pos, vec3 surf_norm, vec2 dHdxy, float fd) {
-        vec3 sx = dFdx(surf_pos), sy = dFdy(surf_pos), N = surf_norm, R1 = cross(sy, N), R2 = cross(N, sx); float det = dot(sx, R1) * fd;
-        vec3 g = sign(det) * (dHdxy.x * R1 + dHdxy.y * R2); return normalize(abs(det) * surf_norm - g); }`)
+      // how wet this point of the coat is: neck, shoulder, barrel and quarters (uWetA) and the legs (uWetL), with a soft, uneven edge between a washed and a dry part
+      float ffWet(vec3 p) { float e = (ffN3(p * 9.0) - 0.5) * 0.14; float x = p.x + e, y = p.y + e;
+        float leg = 1.0 - smoothstep(0.86, 1.02, y), neck = (1.0 - leg) * smoothstep(0.68, 0.82, x + 0.45 * (y - 1.45));
+        float sho = (1.0 - leg) * (1.0 - neck) * smoothstep(0.3, 0.42, x), qtr = (1.0 - leg) * (1.0 - smoothstep(-0.52, -0.38, x)), bar = max(0.0, (1.0 - leg) * (1.0 - neck) - sho - qtr);
+        return clamp(neck * uWetA.x + sho * uWetA.y + bar * uWetA.z + qtr * uWetA.w + leg * uWetL, 0.0, 1.0); }`)
     .replace("#include <color_fragment>", `#include <color_fragment>
       float ffTone = ffN3(vBindP * 2.6) * 0.6 + ffN3(vBindP * 7.5) * 0.4;
-      diffuseColor.rgb *= mix(0.93 + 0.12 * ffTone, 0.82 + 0.3 * ffN3(vBindP * vec3(6.0, 40.0, 40.0)), vHair);`)
+      float ffDap = ffN3(vBindP * vec3(13.0, 13.0, 13.0));                                        // faint dapples of a fit horse
+      diffuseColor.rgb *= mix(0.88 + 0.17 * ffTone + 0.07 * ffDap, 0.82 + 0.3 * ffN3(vBindP * vec3(6.0, 40.0, 40.0)), vHair);
+      float ffW = 0.0, ffRun = 0.0;
+      if (uWetA.x + uWetA.y + uWetA.z + uWetA.w + uWetL > 0.004) { ffW = ffWet(vBindP);
+        float st = ffN3(vec3(vBindP.x * 26.0, vBindP.y * 2.2 + uTime * 0.55, vBindP.z * 26.0)); ffRun = ffW * smoothstep(0.6, 0.8, st);        // water trailing down through the hair
+        diffuseColor.rgb *= 1.0 - ffW * (0.40 + 0.10 * ffN3(vBindP * vec3(60.0, 14.0, 60.0))) + 0.05 * ffRun; }
+      if (uSweat > 0.004) { float x = vBindP.x, y = vBindP.y;                                     // sweat shows first on the neck, behind the elbow, on the flanks and between the quarters
+        float sw = (smoothstep(0.62, 0.95, x) * smoothstep(1.35, 1.55, y) + smoothstep(0.2, 0.06, abs(x - 0.42)) * smoothstep(1.5, 1.15, y) * smoothstep(0.8, 0.95, y) + 0.8 * smoothstep(0.16, 0.02, abs(x + 0.45)) * smoothstep(1.5, 1.2, y) * smoothstep(0.85, 1.0, y)) * (1.0 - vHair);
+        sw = clamp(sw, 0.0, 1.0) * uSweat * (0.55 + 0.75 * ffTone); diffuseColor.rgb *= 1.0 - 0.36 * sw; ffW = max(ffW, 0.6 * sw); }`)
     .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
-      roughnessFactor = clamp(roughnessFactor * (0.9 + 0.2 * ffTone) + 0.2 * vHair, 0.0, 1.0);`)
-    .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
-`);
+      roughnessFactor = clamp(roughnessFactor * (0.9 + 0.2 * ffTone) + 0.2 * vHair, 0.0, 1.0);
+      roughnessFactor = mix(roughnessFactor, 0.30 + 0.12 * ffTone - 0.10 * ffRun, ffW);`)
+    .replace("#include <clearcoat_normal_fragment_maps>", `#include <clearcoat_normal_fragment_maps>
+      if (ffW > 0.01) { float hw = ffN3(vBindP * vec3(70.0, 16.0, 70.0)); vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), R1 = cross(sy, normal), R2 = cross(normal, sx); float det = dot(sx, R1);   // wet hair lies in small locks
+        float fd = clamp(1.0 - 1.2 * length(fwidth(vBindP * 40.0)), 0.0, 1.0); vec3 gr = sign(det) * (dFdx(hw) * R1 + dFdy(hw) * R2) * 0.006 * ffW * fd; normal = normalize(abs(det) * normal - gr); }`);
 };
+HORSE_MAT.onBeforeCompile = coatShader(COAT_U0);
 HORSE_MAT.customProgramCacheKey = () => "ffcoat";
+/* this horse's own coat state. Geometry and textures stay shared; only the material object is cloned (same compiled shader), so
+   wetting one horse can never touch another. mode "off" gives the shared dry material back and frees the clone. */
+function horseCoat(g, off) {
+  const u = g && g.userData; if (!u || !u.mesh) return null;
+  if (off) { if (u.coatU) { u.mesh.material.dispose(); u.mesh.material = HORSE_MAT; u.coatU = null; } return null; }
+  if (!u.coatU) { const U = COAT_DRY(), m = HORSE_MAT.clone(); m.onBeforeCompile = coatShader(U); m.customProgramCacheKey = HORSE_MAT.customProgramCacheKey; u.coatU = U; u.mesh.material = m; }
+  return u.coatU;
+}
 const EYE_MAT = new THREE.MeshStandardMaterial({ color: 0x0c0604, roughness: 0.05, metalness: 0.0 });
 const JOCKEY_MAT = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.0, skinning: true, clearcoat: 0.12, clearcoatRoughness: 0.45 });   // satin silks (sheen below), matte skin and breeches
 try { JOCKEY_MAT.sheen = new THREE.Color(0.25, 0.25, 0.25); } catch (e) {}
@@ -1920,14 +1953,14 @@ const JK_PARENT = { torso: null, head: "torso", uaL: "torso", uaR: "torso", faL:
 function jockeyPointSet() { const o = {}; ["P", "S", "N", "H", "shoL", "shoR", "elbL", "elbR", "hanL", "hanR", "hipL", "hipR", "kneL", "kneR", "ftL", "ftR", "whip", "face"].forEach(k => o[k] = new THREE.Vector3()); return o; }
 const _jkTmp = { pole: new THREE.Vector3(), a: new THREE.Vector3() };
 // where every joint of the rider should be (body-bone space). ride 0..3, rest/settle 0..1, whipK: stroke progress 0..1 (or <0 when idle)
-const _jkX = { curv: 0, acc: 0, fat: 0, cel: 0, pulse: 0, poise: 0, jolt: 0 };                 // extra riding context for the pose (set by animateHorse)
+const _jkX = { curv: 0, acc: 0, fat: 0, cel: 0, pulse: 0, poise: 0, jolt: 0, up: 0, look: 0 };                 // extra riding context for the pose (set by animateHorse)
 function jockeyPoints(o, bob, ride, phase, pump, lat, rest, settle, whipK) {
   const r = clamp(ride, 0, 3), w1 = clamp(r, 0, 1), w2 = clamp(r - 1, 0, 1), w3 = clamp(r - 2, 0, 1);
   const X = _jkX, accN = clamp(X.acc / 2.5, 0, 1) * (1 - rest), tf = clamp((X.fat - 0.45) * 2, 0, 1) * w2, cv = clamp(X.curv, -0.4, 0.4);
   const push = (w2 > 0 ? Math.sin((phase - 0.45) * TAU) : Math.sin((phase - 0.45) * TAU) * 0.4) * (1 + 0.55 * tf);
   const calm = Math.max(settle, 0) * (1 - rest);
-  o.P.set(-0.07 + 0.04 * w2 + 0.05 * w3 + push * (0.015 * w1 + 0.03 * w2 + 0.04 * w3) - 0.08 * rest + 0.035 * accN + 0.05 * X.pulse + 0.05 * X.poise, 0.64 - 0.03 * w2 - 0.045 * w3 - bob * 0.6 - 0.17 * rest + 0.01 * calm - 0.035 * accN - 0.02 * tf - 0.03 * X.pulse, -lat * 0.04 - cv * 0.1 + 0.05 * X.jolt);
-  const lean = lerp(1.2 + 0.08 * w1 + 0.06 * w2 + 0.06 * w3 + push * (0.03 * w2 + 0.06 * w3), 0.42, rest) + 0.03 * calm + 0.08 * accN;
+  o.P.set(-0.10 + 0.05 * w2 + 0.05 * w3 + 0.03 * X.up + push * (0.015 * w1 + 0.03 * w2 + 0.04 * w3) - 0.08 * rest + 0.035 * accN + 0.05 * X.pulse + 0.05 * X.poise, 0.665 - 0.035 * w2 - 0.045 * w3 + 0.05 * X.up - bob * 0.75 - 0.17 * rest + 0.01 * calm - 0.035 * accN - 0.02 * tf - 0.03 * X.pulse, -lat * 0.04 - cv * 0.1 + 0.05 * X.jolt);
+  const lean = lerp(lerp(1.27, 0.62, X.up) + (0.07 * w1 + 0.05 * w2 + 0.05 * w3) * (1 - X.up) + push * (0.03 * w2 + 0.06 * w3), 0.42, rest) + 0.03 * calm + 0.08 * accN;
   o.S.set(o.P.x + Math.sin(lean) * 0.47, o.P.y + Math.cos(lean) * 0.47, o.P.z - cv * 0.05);
   o.N.set(o.S.x + Math.sin(lean - 0.6) * 0.07, o.S.y + Math.cos(lean - 0.6) * 0.07, o.S.z);
   o.H.set(o.N.x + 0.085 - 0.03 * rest, o.N.y + 0.07 + 0.03 * rest, o.N.z + cv * 0.16);   // head up, eyes between the ears; level through a bend
@@ -1935,7 +1968,7 @@ function jockeyPoints(o, bob, ride, phase, pump, lat, rest, settle, whipK) {
   [1, -1].forEach(sd => {
     const L = sd > 0 ? "L" : "R";
     const hip = o["hip" + L].set(o.P.x - 0.02, o.P.y - 0.035, o.P.z + sd * 0.105);
-    const ft = o["ft" + L].set(0.13 - 0.06 * rest, -0.01 - 0.2 * rest, sd * (0.355 + 0.02 * rest));   // short irons: the foot sits beside the girth
+    const ft = o["ft" + L].set(0.13 - 0.06 * rest, 0.035 - 0.05 * X.up - 0.2 * rest, sd * (0.355 + 0.02 * rest));   // short irons: the foot sits beside the girth
     ik2(hip, ft, 0.42, 0.40, _jkTmp.pole.set(1, 0.5, sd * 0.16), o["kne" + L]);
     const sho = o["sho" + L].set(o.S.x - 0.03, o.S.y - 0.03, o.S.z + sd * 0.165);
     let hx = lerp(0.72 + pump * 0.035 * (1 - w2) + push * (0.05 * w2 + 0.12 * w3) - 0.04 * calm + 0.06 * accN + 0.12 * X.pulse, 0.40, rest), hy = lerp(0.5 - 0.03 * calm + 0.02 * w3 - 0.04 * X.pulse, 0.62, rest), hz = sd * 0.072;
@@ -2135,13 +2168,15 @@ function buildHorse(def, cloth) {
   const nose = new THREE.Object3D(); { const hl = 0.66 * HG.look.head; nose.position.set(Math.cos(-0.8) * hl, Math.sin(-0.8) * hl + 0.01, 0); } B.head.add(nose);
   // glossy eyeballs sitting in the sockets (they catch the light: a big part of a lifelike face)
   JGs.eyeBall = JGs.eyeBall || (() => { const e = new THREE.SphereGeometry(0.019, 16, 12); e.scale(1.3, 1, 0.6); e.userData.shared = true; return e; })();
-  HG.eyes.forEach(e => { const m = new THREE.Mesh(JGs.eyeBall, EYE_MAT); m.position.set(e[0] - J.head[0], e[1] - J.head[1], e[2] + Math.sign(e[2]) * 0.004); m.rotation.z = -0.8; B.head.add(m); });
+  const lids = [];
+  HG.eyes.forEach(e => { const m = new THREE.Mesh(JGs.eyeBall, EYE_MAT); m.position.set(e[0] - J.head[0], e[1] - J.head[1], e[2] + Math.sign(e[2]) * 0.004); m.rotation.z = -0.8; B.head.add(m);
+    const lid = new THREE.Mesh(JGs.eyeBall, mc.lid || (mc.lid = new THREE.MeshStandardMaterial({ color: HG.look.coat.clone().multiplyScalar(0.55), roughness: 0.75 }))); lid.scale.setScalar(1.12); lid.visible = false; m.add(lid); lids.push(lid); });
   const blob = new THREE.Mesh(JGs.blob, M.blob); blob.rotation.x = -Math.PI / 2; blob.position.set(-0.05, 0.03, 0); blob.renderOrder = -1; g.add(blob);
   const legs = [["FL", false, 1], ["FR", false, -1], ["HL", true, 1], ["HR", true, -1]].map(([n, hind, side]) => {
     const hp = new THREE.Object3D(); hp.position.set(0, -J[n + "3"][1], 0); B[n + "3"].add(hp);       // ground point under the hoof
     return { b: [0, 1, 2, 3].map(i => B[n + i]), hind, side, hp, len: J[n + "0"][1], y0: B[n + "0"].position.y };
   });
-  g.userData = { mesh, B, jk, bit, nose, blob, legs, J, look: HG.look, tack: [cl, sd, gr], hg: HG, jg: JK, mc, ride: 0, bob: 0, pitch: 0, roll: 0, flex: 0, headSway: 0, tailSway: [0, 0, 0, 0], tailLift: 0,
+  g.userData = { mesh, lids, blinkT: 1 + Math.random() * 4, leadMix: 0, cel: 0, look2: 0, B, jk, bit, nose, blob, legs, J, look: HG.look, tack: [cl, sd, gr], hg: HG, jg: JK, mc, ride: 0, bob: 0, pitch: 0, roll: 0, flex: 0, headSway: 0, tailSway: [0, 0, 0, 0], tailLift: 0,
     lastFoot: [0, 0, 0, 0], legT: [0, 0, 0, 0], plant: [0, 1, 2, 3].map(() => ({ on: false, x: 0, z: 0 })), accS: 0, rest: 0, settle: 0, reinPull: 0, idleT: Math.random() * 10, whipK: -1, whipCD: 0, lastPh: 0, eyeW: new THREE.Vector3() };
   poseJockey(g.userData, 0, 0, 0, 0, 0, 0, 0, 0, 0);
   return g;
@@ -2165,9 +2200,10 @@ const GAIT_KF = {
   fore: [[[0, 0.04], [0.25, 0.42], [0.55, 0.34], [0.8, 0.06], [1, 0]],
          [[0, -0.32], [0.2, -1.65], [0.38, -1.85], [0.58, -1.2], [0.76, -0.18], [0.9, 0.04], [1, 0]],
          [[0, -0.62], [0.18, -1.15], [0.4, -0.95], [0.62, -0.3], [0.8, 0.22], [0.92, 0.26], [1, 0.12]]],
-  hind: [[[0, 0.1], [0.3, -0.52], [0.6, -0.46], [0.85, -0.1], [1, 0]],
-         [[0, 0.3], [0.25, 1.15], [0.45, 1.2], [0.7, 0.5], [0.88, 0.1], [1, 0.05]],
-         [[0, -0.7], [0.22, -1.3], [0.45, -1.05], [0.7, -0.15], [0.86, 0.22], [1, 0.1]]],
+  // (the hind leg trails straight behind for a moment after the push — the drive — before stifle and hock fold it through)
+  hind: [[[0, 0.1], [0.12, 0.02], [0.36, -0.54], [0.62, -0.48], [0.85, -0.1], [1, 0]],
+         [[0, 0.3], [0.12, 0.42], [0.34, 1.2], [0.5, 1.2], [0.72, 0.5], [0.88, 0.1], [1, 0.05]],
+         [[0, -0.7], [0.12, -0.95], [0.3, -1.3], [0.5, -1.0], [0.72, -0.15], [0.86, 0.22], [1, 0.1]]],
 };
 function kfEval(K, u) {                                        // Catmull-Rom through the keyframes
   let i = 0; while (i < K.length - 2 && K[i + 1][0] < u) i++;
@@ -2409,6 +2445,7 @@ function restoreFromFall(u) {
 }
 function earPose(u, ride, f, dt) {
   const B = u.B; if (!B.earL) return;
+  u.blinkT -= dt; { const shut = u.blinkT < 0.13 && u.blinkT > 0; if (u.blinkT <= 0) u.blinkT = 2.2 + Math.random() * 5; if (shut !== u.shut && u.lids) { u.shut = shut; for (const l of u.lids) l.visible = shut; } }
   u.earT = (u.earT || 0) + dt; u.earFl = u.earFl || [0, 0];
   const back = clamp(0.12 * ride + 0.6 * f + (ride > 2.4 ? 0.4 : 0) - 0.3 * u.settle, 0, 1);
   for (let i = 0; i < 2; i++) {                                  // an occasional flick, one ear at a time
@@ -2420,7 +2457,7 @@ function earPose(u, ride, f, dt) {
   B.earL.rotation.set(splay + 0.25 * u.earFl[0], 0, -0.22 + 1.05 * u.earBack + 0.6 * Math.sin(u.earFl[0] * Math.PI));
   B.earR.rotation.set(-splay - 0.25 * u.earFl[1], 0, -0.22 + 1.05 * u.earBack + 0.6 * Math.sin(u.earFl[1] * Math.PI));
 }
-const _la = [0, 0, 0, 0], _hp = new THREE.Vector3();
+const _ft = [0, 0, 0, 0], _la = [0, 0, 0, 0], _hp = new THREE.Vector3();
 // ground lock: while a hoof is in stance it stays where it landed. The leg's top joint is corrected so the hoof
 // does not slide along the turf (the gait's own sweep already gets it close). Only for horses near the camera.
 function plantHooves(g, u, stance) {
@@ -2483,12 +2520,17 @@ function animateHorse(g, ph, speedN, eAct, fat, ride, curv, dt, h, lat, acc, mom
   u.accS += (clamp(acc, 0, 3) - u.accS) * Math.min(1, dt * 4);
   const stV = h && h.stumV ? h.stumV : 0;                      // stumbling: loses coordination, nose drops, then finds its stride again
   const accN = clamp(u.accS / 2.5, 0, 1);                      // visibly driving off the hocks when quickening
-  const lead = h && h.lead ? h.lead : 1;
-  const foot = [FOOT.foreLead, FOOT.foreTrail, FOOT.hindLead, FOOT.hindTrail];
-  const order = lead > 0 ? [0, 1, 2, 3] : [1, 0, 3, 2];
+  // the leading leg: the inside one on a bend, swapped for the fresh one in the straight (changed over about a stride, as a horse does)
+  { const bend = Math.abs(curv) > 0.05, own = h && h.lead ? h.lead : 1, home = h && h.raceDist && h.raceDist - h.progress < 420;
+    const want = bend ? -sS : home ? sS : own; if (!u.leadInit) { u.leadInit = true; u.leadMix = want; } u.leadMix += (want - u.leadMix) * Math.min(1, dt * 5); }
+  const lm = clamp(0.5 + 0.5 * u.leadMix, 0, 1);
+  // easing down: the gallop's separate beats close up into a rolling three-beat canter
+  const cK = clamp((0.56 - s) / 0.24, 0, 1), fHL = lerp(FOOT.hindLead, 0.36, cK), fFT = lerp(FOOT.foreTrail, 0.38, cK), fFL = lerp(FOOT.foreLead, 0.62, cK);
+  const foot = _ft; foot[0] = lerp(fFT, fFL, lm); foot[1] = lerp(fFL, fFT, lm); foot[2] = lerp(FOOT.hindTrail, fHL, lm); foot[3] = lerp(fHL, FOOT.hindTrail, lm);
+  const launch = h && h.phase0 != null && h.started && !h.finished ? clamp(1 - (h.phase - h.phase0) / 1.8, 0, 1) : 0;     // the first bounds out of the gate: down behind, forehand up
   u.legs.forEach((l, i) => {
-    let t = phase - foot[order.indexOf(i)]; if (t < 0) t += 1;
-    legAngles(t, stance, l.hind ? A * (1 + 0.14 * accN) : A, l.hind ? reach * (1 + 0.1 * accN) : reach, s, f, l.hind, _la);
+    let t = phase - foot[i]; if (t < 0) t += 1;
+    legAngles(t, stance, l.hind ? A * (1 + 0.14 * accN + 0.12 * launch) : A, l.hind ? reach * (1 + 0.1 * accN) : reach, s, f, l.hind, _la);
     if (stV > 0.02) { const w = performance.now() / 1000; _la[0] += stV * 0.22 * Math.sin(w * 17 + i * 1.9); _la[1] += stV * 0.45 * Math.sin(w * 23 + i * 1.3); _la[2] += stV * 0.4 * Math.sin(w * 19 + i * 2.1); }   // stride lost
     u.legT[i] = t;
     for (let k = 0; k < 4; k++) l.b[k].rotation.z = _la[k];
@@ -2501,13 +2543,13 @@ function animateHorse(g, ph, speedN, eAct, fat, ride, curv, dt, h, lat, acc, mom
   const bobT = (air * (0.085 + 0.06 * s) - landDip * 0.035 * (0.5 + s)) * (1 - 0.3 * f) * (1 - 0.4 * u.settle);
   u.bob += (bobT - u.bob) * Math.min(1, dt * 30);
   // compression and extension of the spine: the back rounds as the hinds come under, extends at push-off
-  const flexT = Math.sin((phase - 0.05) * TAU) * (0.035 + 0.04 * s + 0.02 * mom);
+  const flexT = Math.sin((phase - 0.05) * TAU) * (0.045 + 0.055 * s + 0.025 * mom) * (1 - 0.35 * f);
   u.flex += (flexT - u.flex) * Math.min(1, dt * 25);
-  const pitchT = (Math.sin((phase - 0.12) * TAU) * 0.035 * (0.6 + s) + Math.sin((phase - 0.5) * TAU) * 0.015) * (1 + 0.6 * f) * (1 + 0.3 * mom) - clamp(acc, -2, 3) * 0.006 - 0.025 * accN + 0.03 * u.rest;
+  const pitchT = (Math.sin((phase - 0.12) * TAU) * 0.035 * (0.6 + s) + Math.sin((phase - 0.5) * TAU) * 0.015) * (1 + 0.6 * f) * (1 + 0.3 * mom) - clamp(acc, -2, 3) * 0.006 - 0.025 * accN + 0.03 * u.rest + 0.13 * launch;
   u.pitch += (pitchT - u.pitch) * Math.min(1, dt * 20);
   const rollT = -curv * 0.9 + lat * 0.11 + Math.sin(phase * TAU) * 0.015 * s + (f > 0.6 ? Math.sin(phase * TAU * 0.5) * 0.035 * (f - 0.6) : 0);
   u.roll += (rollT - u.roll) * Math.min(1, dt * 7);
-  B.body.position.set(Math.sin((phase - 0.3) * TAU) * 0.03 * s, 1.30 + u.bob - 0.035 * accN - 0.09 * stV, 0);
+  B.body.position.set(Math.sin((phase - 0.3) * TAU) * 0.03 * s, 1.30 + u.bob - 0.035 * accN - 0.05 * launch - 0.09 * stV, 0);
   B.body.rotation.set(u.roll + 0.08 * stV * Math.sin(performance.now() / 90), 0, u.pitch - 0.16 * stV);
   B.pelvis.rotation.z = u.flex;
   // neck & head: stretch out and down with speed, pump with the stride (head drops as the fores land),
@@ -2518,7 +2560,7 @@ function animateHorse(g, ph, speedN, eAct, fat, ride, curv, dt, h, lat, acc, mom
   B.neck2.rotation.z = -0.05 * s + pump * 0.03 + 0.06 * u.rest;
   B.head.rotation.z = 0.06 + 0.2 * s + 0.05 * mom - pump * 0.05 - 0.07 * f - 0.32 * u.rest;
   u.headSway += ((Math.sin(phase * TAU * 0.5) * 0.04 * (0.3 + f)) - u.headSway) * Math.min(1, dt * 10);
-  B.head.rotation.y = u.headSway - lat * 0.16; B.neck2.rotation.y = -lat * 0.06;
+  B.head.rotation.y = u.headSway - lat * 0.16; B.neck2.rotation.y = -lat * 0.09; B.neck1.rotation.y = -lat * 0.05 + (Math.abs(curv) > 0.05 ? Math.sign(curv) * 0.05 : 0); B.pelvis.rotation.y = lat * 0.05; B.pelvis.rotation.x = Math.sin((phase - 0.1) * TAU) * 0.03 * s;
   // the lunge: neck thrust forward and down, head stretched out level with it (live: the horse's own; replay: recorded)
   const lxT = h ? (h.rpLunge != null ? h.rpLunge : (h.lungeExt ? h.lungeExt() : 0)) : 0;
   u.lunge = h && h.rpLunge != null ? lxT : (u.lunge || 0) + (lxT - (u.lunge || 0)) * Math.min(1, (dt || 0.016) * 18);   // a recording is already smooth (and may be scrubbed while paused)
@@ -2532,10 +2574,14 @@ function animateHorse(g, ph, speedN, eAct, fat, ride, curv, dt, h, lat, acc, mom
   earPose(u, ride, f, dt);
   u.stanceNow = stance;
   plantHooves(g, u, stance);
-  _jkX.curv = curv; _jkX.acc = acc + 4 * stV; _jkX.fat = f;
+  _jkX.curv = curv; _jkX.acc = acc + 4 * stV + 2.5 * launch; _jkX.fat = f;
+  // after the post the rider stands up in the irons and lets the horse down; the winner's rider salutes; R looks back
+  { const done = !!(h && h.finished), won = done && h.rank === 1 && !h.dnf && h.v < 15.5; u.up = (u.up || 0) + ((done ? 1 : 0) - (u.up || 0)) * Math.min(1, dt * 1.1); u.celT = (u.celT || 0) + ((won ? 1 : 0) - (u.celT || 0)) * Math.min(1, dt * 2.2);
+    const lk = h && h.isPlayer && race && h === race.player && !h.finished ? lookBack.k : 0; _jkX.up = u.up; _jkX.cel = u.celT; _jkX.look = lk; }
   u.pulse = Math.max(0, (u.pulse || 0) - dt * 3.5); _jkX.pulse = Math.max(u.pulse, 1.8 * (u.lunge || 0)); _jkX.poise = 0;   // the rider throws the hands forward with a lunge
   _jkX.jolt = h && h.penT > 0 ? Math.sin(h.penT * 30) * Math.min(1, h.penT * 2) : 0;   // a broken stride: the rider is thrown about
   poseJockey(u, s, ride, phase, pump, f, lat, u.rest, u.settle, dt);
+  _jkX.up = 0; _jkX.cel = 0; _jkX.look = 0;
 }
 
 // ---- jockey pose: racing crouch; settle (quiet hands low), urge/drive (pumping), restrain (sits down, hands back) ----
@@ -2566,6 +2612,7 @@ function poseJockey(u, s, ride, phase, pump, f, lat, rest, settle, dt) {
     const bo = J.bones[JKI[n]], A = o[JK_SEG[n][0]], Bp = o[JK_SEG[n][1]];
     bo.position.copy(A); bo.quaternion.setFromUnitVectors(J.rest[n], _vB.subVectors(Bp, A).normalize());
   }
+  if (_jkX.look > 0.02) { const k = _jkX.look; J.bones[JKI.head].quaternion.premultiply(_qA.setFromAxisAngle(_vUp, 1.75 * k)); J.bones[JKI.torso].quaternion.premultiply(_qA.setFromAxisAngle(_vUp, 0.22 * k)); }   // a look back under the arm
   J.irons.forEach(ir => { const F = ir.sd > 0 ? o.ftL : o.ftR; ir.m.position.set(F.x + 0.03, F.y - 0.045, F.z); ir.m.rotation.set(0, Math.PI / 2, 0); });
   J.whip.position.copy(o.hanR); J.whip.quaternion.setFromUnitVectors(_vUp, o.whip);
   // reins: hands → bit (measured through the skeleton so they follow the head); eye point for the jockey camera
@@ -3336,7 +3383,7 @@ function updateMeters() {
       $("lgArm").style.left = ((1 - LUNGE_TTL / LW) * 100).toFixed(1) + "%";
       setHTML($("rbLabel"), p.lungeT != null ? (startUI.lunge || "LUNGE!") : ttl <= LUNGE_TTL ? "LUNGE! · <kbd>Space</kbd> as the pin hits the gold" : "THE LINE · one lunge — <kbd>Space</kbd> on the gold");
     }
-    if (!lungeOn && rb.dataset.lm !== "0") { rb.dataset.lm = "0"; $("rbLabel")._h = null; $("rbLabel").innerHTML = 'FINAL DRIVE · tap <kbd>Space</kbd> as the pin crosses the green <b id="comboTxt"></b>'; }
+    if (!lungeOn && rb.dataset.lm !== "0") { rb.dataset.lm = "0"; $("rbLabel")._h = null; $("rbLabel").innerHTML = 'DRIVE WITH HIS STRIDE · <kbd>Space</kbd> as his hind legs push <b id="comboTxt"></b>'; }
     if (lungeOn) rb.dataset.lm = "1";
     $("rbPin").style.left = (p.rhythmPin() * 100).toFixed(1) + "%";
     if ($("comboTxt")) $("comboTxt").textContent = p.streak > 1 ? "×" + p.streak : "";
@@ -3348,14 +3395,25 @@ function updateMeters() {
     $("momPct").textContent = Math.round(p.mom * 100) + "%";
   }
 }
-function comfortText(p) {
-  const cf = p.comfort(), e = p.eAct;
-  if (p.S < 8) return ["EMPTY", "var(--bad)"];
-  if (e > cf + 0.18) return ["STRUGGLING", "var(--bad)"];
-  if (e > cf + 0.07) return ["WORKING HARD", "var(--warn)"];
-  if (e > cf - 0.1) return ["TRAVELLING WELL", "var(--good)"];
-  return ["HELD UP", "var(--fg-dim)"];
+// one plain reading of how the horse is going (sim.js Horse.condition), with what to do about it
+const COND_TXT = {
+  easy:  ["Plenty in hand", "var(--good)", "Going easier than he needs to"],
+  well:  ["Travelling well", "var(--good)", "Right on the pace"],
+  hard:  ["Working too hard", "var(--warn)", "Ease back to the pace marker"],
+  ready: ["Ready to quicken", "var(--accent)", "Ask him now: raise the effort"],
+  tiring:["Tiring", "var(--bad)", "Shorter stride, slower to respond"],
+  empty: ["Running on empty", "var(--bad)", "Nothing left to ask for"],
+  kick:  ["Finishing strongly", "var(--accent)", "Stay with his stride"],
+};
+function condOf(p) {
+  p.pg = p.paceGuide();
+  let c = p.condition();
+  if (c !== "tiring" && c !== "empty" && p.boost > 0.045 && p.raceDist - p.progress < RHYTHM_AT) c = "kick";
+  if (race.clock < 5 && (c === "hard" || c === "easy")) c = "well";                 // getting into stride: no verdict yet
+  if (c !== condUI.c) { condUI.t += 0.1; if (condUI.t >= 0.5 || !condUI.c) { condUI.c = c; condUI.t = 0; } } else condUI.t = 0;   // half a second before it changes its mind
+  return condUI.c;
 }
+const condUI = { c: "", t: 0, hardT: 0, readyDone: false };
 let hudLbLast = "";
 function updateHUD(dt) {
   { const kc = $("kickChip"), on = race && race.chaos && race.player && !race.player.bot && !race.player.fallen && ui.state === "racing";
@@ -3381,16 +3439,21 @@ function updateHUD(dt) {
     if (show) $("rcBalB").style.width = Math.round(p.stab * 100) + "%"; }                  // ridden the way this horse likes, in its strong phase
   $("rcSide").textContent = p.lean > 0.15 ? "PUSHING INTO A RIVAL!" : p.sideBlocked < 0 ? "No room inside" : "No room outside";
   $("lookBack").classList.toggle("on", lookBack.k > 0.5);
-  const cf = p.comfort();
+  const cf = p.comfort(), cond = condOf(p), CT = COND_TXT[cond], onPace = race.state === "running" && !p.finished;
   $("hComfort").style.left = Math.max(0, (cf - 0.09) * 100).toFixed(1) + "%"; $("hComfort").style.width = "16%";
-  const [ct, cc] = comfortText(p); const ctEl = $("hComfTxt"); ctEl.textContent = ct; ctEl.style.color = cc;
+  $("hGuide").style.left = (p.pg * 100).toFixed(1) + "%"; $("hGuide").style.visibility = onPace && race.dist - p.progress > p.kickMetres() ? "" : "hidden";
+  { const el = $("hCond"); if (el._c !== cond) { el._c = cond; el.firstChild.nodeValue = CT[0]; el.style.color = CT[1]; $("hCondSub").textContent = CT[2]; } }
+  $("hudKeys").classList.toggle("gone", race.clock > 30 && race.state === "running");
+  if (onPace && race.clock > 8) {                                                      // the two moments worth interrupting for
+    condUI.hardT = cond === "hard" ? condUI.hardT + 0.1 : 0;
+    if (condUI.hardT > 4) { toast("WORKING TOO HARD — EASE TO THE PACE MARKER", "warn", 1.6); condUI.hardT = -14; }
+    if (cond === "ready" && !condUI.readyDone && !p.blocked) { condUI.readyDone = true; toast("HE'S READY — ASK HIM TO QUICKEN", "gold", 1.6); }
+  } else if (race.clock < 1) { condUI.readyDone = false; condUI.hardT = 0; }
   $("hSpeed").textContent = Math.round(p.v * 3.6);
   $("hAcc").textContent = p.accel > 0.25 ? "▲" : p.accel < -0.25 ? "▼" : "";
   setBar("hStam", p.S); $("hStamV").textContent = Math.round(p.S); $("hStamBar").classList.toggle("crit", p.S < 18);
   setBar("hFat", p.F, true); $("hFatV").textContent = Math.round(p.F);
   setBar("hSpr", p.SR, false, "#6aa7e8"); $("hSprV").textContent = Math.round(p.SR);
-  $("hFatWarn").classList.toggle("on", p.F > 60 || (p.S < 8 && p.eAct > 0.6));
-  $("hFatWarn").textContent = p.S < 8 ? "Nothing left in the tank" : p.F > 80 ? "Horse exhausted" : "Horse tiring badly";
   const rank = p.rank;
   if (rank !== lastRank && lastRank) {
     const d = $("hPosDelta"); d.textContent = rank < lastRank ? "▲" + (lastRank - rank) : "▼" + (rank - lastRank);

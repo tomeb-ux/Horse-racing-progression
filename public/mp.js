@@ -347,7 +347,7 @@ const MP = (() => {
     $("hSpeed").textContent = Math.round(h.v * 3.6); $("hAcc").textContent = h.mpName ? "★ " + h.mpName : h.def.name;
     setBar("hStam", h.S || 0); $("hStamV").textContent = Math.round(h.S || 0);
     setBar("hFat", h.F || 0, true); $("hFatV").textContent = Math.round(h.F || 0);
-    setBar("hSpr", h.SR || 0, false, "#6aa7e8"); $("hSprV").textContent = Math.round(h.SR || 0); $("hFatWarn").classList.remove("on");
+    setBar("hSpr", h.SR || 0, false, "#6aa7e8"); $("hSprV").textContent = Math.round(h.SR || 0);
   }
   function resetSpecHud() { $("hud").classList.remove("mp-spec"); $("hStamBar").parentElement.style.display = ""; $("hSpr").parentElement.parentElement.style.display = ""; }
   // the horse the camera should follow (our own unless we're spectating)

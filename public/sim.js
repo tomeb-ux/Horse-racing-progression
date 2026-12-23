@@ -334,6 +334,7 @@ const MOM_LEVELS = [0, 0.3, 0.3, 0.55, 0.55, 0.8, 0.8, 1.0];
 const MOM_NAMES = ["", "FINDING RHYTHM", "FINDING RHYTHM", "STRONG DRIVE", "STRONG DRIVE", "POWERFUL FINISH", "POWERFUL FINISH", "PERFECT RHYTHM"];
 function momLevel(streak) { return streak <= 0 ? 0 : streak <= 2 ? 1 : streak <= 4 ? 2 : streak <= 6 ? 3 : 4; }
 // footfall phase per leg for the rotary gallop: trailing hind, leading hind, trailing fore, leading fore
+const DRIVE_PH = 0.1;      // the stride phase at which the hindquarters push (between the two hind footfalls)
 const FOOT = { hindTrail: 0.08, hindLead: 0.18, foreTrail: 0.40, foreLead: 0.50 };
 
 const ZONES = [[0.40, "Holding back"], [0.60, "Relaxed"], [0.75, "Cruising"], [0.85, "Pushing"], [0.95, "Driving"], [1.01, "MAX EFFORT"]];
@@ -445,7 +446,7 @@ class Horse {
   // when the hind legs drive (stride phase near 0.1); a push there builds acceleration, anywhere else wastes energy.
   strideWin() { return this.started && !this.finished && this.kicks < 4 && this.strideN() < 4.6 && this.st && this.st.launched; }
   strideN() { return this.phase - (this.phase0 != null ? this.phase0 : this.phase); }
-  strideAcc(phase) { const ph = (((phase != null ? phase : this.phase) % 1) + 1) % 1, d = Math.min(Math.abs(ph - 0.1), Math.abs(ph - 1.1)); return Math.max(0, 1 - d / STRIDE_W); }
+  strideAcc(phase) { const ph = (((phase != null ? phase : this.phase) % 1) + 1) % 1, d = Math.min(Math.abs(ph - DRIVE_PH), Math.abs(ph - 1 - DRIVE_PH)); return Math.max(0, 1 - d / STRIDE_W); }
   // back: how long ago the rider saw the moment they pressed (online lag) — judged at the stride they were looking at
   strideKick(race, back) {
     if (!this.strideWin()) return null;
@@ -505,8 +506,30 @@ class Horse {
   // highest effort the horse can physically deliver right now
   capacity() {
     let c = 1 - 0.40 * Math.pow(this.F / 100, 1.3);
-    if (this.S < 20) c -= (20 - this.S) / 20 * 0.33;
+    if (this.S < 32) c -= Math.pow((32 - this.S) / 32, 1.7) * 0.33;     // it comes on gradually: the rider feels it going before it has gone
     return clamp(c, 0.35, 1);
+  }
+  // what a good judge of pace would ask for now: the strongest even effort that still leaves enough for a finishing run
+  // over the last `kick` metres. Read-only (the HUD's pace marker; it is the horse's own energy sums, not a hint about rivals).
+  paceGuide() {
+    const rem = Math.max(1, this.raceDist - this.progress), kick = this.kickMetres();
+    if (rem <= kick) return this.S > 4 || this.SR > 5 ? 1 : 0.9;
+    const cost = (e, m) => this.drainRate(e) * m / Math.max(8, this.vmaxEff() * speedCurve(e));
+    const have = this.S - cost(0.98, kick) * 1.08 - 3;
+    let e = 0.95; while (e > 0.45 && cost(e, rem - kick) > have) e -= 0.01;
+    return e;
+  }
+  // how far from home this horse's finishing run is best launched (a sprinter's burst is short, a stayer's long)
+  kickMetres() { return clamp((330 + (this.endN - this.sprintPow) * 260) * Math.sqrt(this.raceDist / 1600), 180, 620); }
+  // how the horse is travelling, in one plain state — the HUD, the horse's body language and the sound all read this
+  condition() {
+    const cf = this.comfort(), rem = this.raceDist - this.progress, g = this.pg != null ? this.pg : 0.7;
+    if (this.S < 6 && this.SR < 12) return "empty";
+    if (this.F > 62 || this.S < 16) return "tiring";
+    if (rem <= this.kickMetres() * 1.15 && rem > 60 && !this.drive && this.eAct < 0.9 && this.S > 30) return "ready";
+    if (rem > this.kickMetres() && this.eAct > Math.max(g + 0.05, cf + 0.03)) return "hard";
+    if (rem > this.kickMetres() && this.eAct < g - 0.09) return "easy";
+    return "well";
   }
   // stamina units per second at effort e (before urging/drafting/steering modifiers)
   drainRate(e, cf) {
@@ -613,7 +636,10 @@ class Horse {
     this.urgeHeat = Math.max(0, this.urgeHeat - (0.3 + 0.3 * this.relax) * dt);
     if (this.penT > 0) this.penT -= dt;
     if (inFinal) {
-      this.rhythmT += dt;
+      // the rhythm IS the gallop: one beat every second stride, on the push of the hindquarters (stride phase 0.1). A longer,
+      // slower stride beats slower; a tiring horse's shortened stride beats quicker and is harder to stay with.
+      if (this.rhythmPh0 == null) { const f = this.phase - DRIVE_PH; this.rhythmPh0 = Math.floor(f) + DRIVE_PH - (f % 1 > 0.5 ? 1 : 0); }
+      this.rhythmT = BEAT * (this.phase - this.rhythmPh0) / 2;
       // a skipped beat loosens the rhythm; momentum chases the level the streak has earned
       if (this.lastBeatT < 0) this.lastBeatT = race.clock;
       if (race.clock - this.lastBeatT > BEAT * 1.6) { this.streak = Math.max(0, this.streak - 1); this.combo = this.streak; this.lastBeatT += BEAT; }
@@ -641,7 +667,7 @@ class Horse {
     if (RP.diesel > 0 && this.v > 0.88 * this.vmax && !this.drive) drain *= 1 - 0.035 * RP.diesel;   // a diesel holds its speed economically
     if (this.relax > 0.3) drain *= 1 - 0.03 * this.relax * (1 - RP.eager);   // a calm horse that settles saves more
     drain *= 1 + 0.25 * Math.abs(this.latV) * (0.6 + 0.4 * Math.min(1, this.v / 16));   // steering at speed costs energy
-    if (this.draft) drain *= 0.95;                             // tracking a rival: steady rhythm, less wasted effort
+    if (this.draft) drain *= 0.925;                            // tucked in behind a rival: out of the wind, steady rhythm, less wasted effort
     drain *= 1 - 3 * this.kB;                                  // a horse in its element travels more economically
     if (this.knack && this.started) {                            // horses that like to be ridden quietly save real energy doing it
       if (this.knack.cond === "settled" && this.relax > 0.5) drain *= 0.88;
@@ -718,13 +744,18 @@ class Horse {
     const aMax = this.A * resp * superK * superK * (1 + 0.8 * momB) * (0.3 + 0.7 * Math.sqrt(Math.max(0, 1 - this.v / (this.vmax * 1.09))));
     const checking = this.blockCap != null && vT < this.v - 0.05;
     const dMax = (checking ? (this.obsBrake ? 6.0 : 4.0) : this.restrain ? 2.2 : this.isPlayer && this.effort < 0.15 ? 3.5 : 0.75) * superK;
-    const a = clamp((vT - this.v) * (checking || this.restrain ? 2.6 : 0.9), -dMax, aMax);
+    let a = clamp((vT - this.v) * (checking || this.restrain ? 2.6 : 0.9), -dMax, aMax);
+    if (!checking) {                                           // half a tonne of horse: the change of pace builds over a few tenths, and drives come stride by stride
+      if (a > 0.05) a *= 1 + 0.38 * Math.cos((this.phase - DRIVE_PH) * 6.283185);     // (averages to nothing over a stride)
+      const j = (race.clock < 2.5 ? 30 : this.restrain ? 9 : 5.5) * superK * dt;
+      a = this.accel + clamp(a - this.accel, -j, j);
+    }
     this.accel = a;
     this.v = Math.max(0, this.v + a * dt);
 
     // --- 5. steering: gradual, diagonal, never through a rival ---
     const vf = Math.min(1, this.v / 7);
-    let maxLat = (0.5 + 0.45 * this.agil) * vf;                // lanes per second
+    let maxLat = (0.5 + 0.45 * this.agil) * vf * (1 - 0.22 * this.F / 100);   // lanes per second; a tired horse is slower to answer the rein
     let latA = (1.0 + 0.9 * this.agil) * Math.max(0.3, vf);
     if (this.ctrlT > 0) { this.ctrlT -= dt; maxLat *= 0.35; latA *= 0.5; }   // still finding its feet after a stumble
     const latV0 = this.latV;
@@ -1635,7 +1666,7 @@ class Race {
       if (adl < LAT_SEP) {
         const back = dp > 0 ? a : b, fr = dp > 0 ? b : a;
         if (adp < back.frontGap && !fr.finished) { back.frontGap = adp; back.front = fr; }
-        if (adp > 2.6 && adp < 7 && adl < 0.6) back.draft = true;
+        if (adp > 2.6 && adp < 8.5 && adl < 0.65) back.draft = true;
       }
     }
     this.obstacles();
