@@ -36,7 +36,7 @@ let pass = 0, fail = 0; const ok = (c, m) => { if (c) { pass++; console.log(' âœ
   let s = await p.evaluate(() => ({ i: FARM.info(), scene: SCENES.scene, input: SCENES.input, ui: ui.state, save: localStorage.getItem('ff_career'), btns: ['btnQuick', 'btnCareer', 'btnSettings', 'btnHow'].map(id => { const e = document.getElementById(id); return !!e && !e.hidden && e.offsetParent !== null; }), menuShown: !document.getElementById('menuScreen').hidden, mp: document.getElementById('btnMP').hidden }));
   ok(s.i.showcase && s.i.built && !s.i.active && s.scene === 'menu' && s.input === 'ui' && s.ui === 'menu', 'the game opens on the main menu with the horse property drawn behind it');
   ok(s.btns.every(Boolean) && s.menuShown && s.mp, 'Quick Race, Career Mode, Settings and How to Play are on the menu (multiplayer stays hidden)');
-  ok(s.i.horses === 5 && s.i.plaques === 5 && s.i.showHorse && s.i.listeners === 0, `five of the game's own horses stand in the boxes (${s.i.horses}), the Quick Race horse is on show, and the background takes no input (${s.i.listeners} listeners)`);
+  ok(s.i.horses === 5 && s.i.plaques === 8 && s.i.showHorse && s.i.listeners === 0, `five of the game's own horses stand in the boxes (${s.i.horses}), the Quick Race horse is on show, and the background takes no input (${s.i.listeners} listeners)`);
   ok(s.save === null, 'drawing the menu background created no career save');
   const oldShow = await p.evaluate(() => FARM._test.showHorse.uuid); await p.evaluate(() => setMenuHorse(1)); await frames(p, 2);
   ok(await p.evaluate(u => FARM._test.showHorse && FARM._test.showHorse.uuid !== u, oldShow), 'choosing another Quick Race horse changes the horse on show in the courtyard');

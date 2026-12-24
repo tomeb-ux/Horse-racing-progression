@@ -49,7 +49,7 @@ const SPEECH_STUB = () => {            // headless Chromium has no voices: a rec
   await p.waitForFunction(() => SCENES.scene === 'farm', null, { timeout: 10000 }); await frames(5); s = await S();
   ok(!(await p.evaluate(() => !document.getElementById('sceneLoad').hidden)), 'the overlay is gone once the farm is up');
   ok(s.scene === 'farm' && s.input === 'farm' && s.ui === 'farm' && s.farm.active && s.farm.built, 'the farm is the active scene and owns the keyboard');
-  ok(s.farm.horses === 2 && s.farm.plaques === 5 && s.farm.listeners === 9, `your 2 horses stand in the 5 boxes (5 plaques); the farm attached its ${s.farm.listeners} listeners`);
+  ok(s.farm.horses === 2 && s.farm.plaques === 8 && s.farm.listeners === 10, `your 2 horses stand in the 8 boxes (8 plaques); the farm attached its ${s.farm.listeners} listeners`);
   ok(!s.race && s.meshes === 0, 'no race exists and no race meshes are alive while on the farm');
   ok(await p.evaluate(() => !document.getElementById('farmScreen').hidden && !document.getElementById('menuScreen').offsetParent), 'the farm HUD is shown and the menu is hidden');
 
@@ -128,7 +128,7 @@ const SPEECH_STUB = () => {            // headless Chromium has no voices: a rec
   await p.evaluate(() => { gc(); gc(); }); await sleep(300);
   const chk = await p.evaluate(() => SCENES.check('base', { geo: 6, tex: 6, heapMB: 30 })), after = await p.evaluate(() => JSON.stringify(CAREER.data));
   ok(chk.ok, `after ${TRIPS} trips: geometries ${base.geo} → ${chk.now.geo} (Δ${chk.delta.geo}), textures ${base.tex} → ${chk.now.tex} (Δ${chk.delta.tex}), programs Δ${chk.delta.prog}, JS heap Δ${chk.delta.heapMB} MB`);
-  ok(chk.now.farm.horses === 2 && chk.now.farm.plaques === 5 && chk.now.farm.objects === base.farm.objects && !chk.now.raceAlive && chk.now.raceMeshes === 0, `the farm is back to exactly what it was (${chk.now.farm.objects} scene objects, 2 horses, 5 plaques); no race left alive`);
+  ok(chk.now.farm.horses === 2 && chk.now.farm.plaques === 8 && chk.now.farm.objects === base.farm.objects && !chk.now.raceAlive && chk.now.raceMeshes === 0, `the farm is back to exactly what it was (${chk.now.farm.objects} scene objects, 2 horses, 8 plaques); no race left alive`);
   ok(data0 === after, 'the career save data is byte-for-byte unchanged by scene changes');
   await p.evaluate(() => SCENES.enter('career', { instant: true })); await sleep(200);
   const dz = await p.evaluate(() => { const g0 = SCENES.snapshot().geo, t0 = SCENES.snapshot().tex; const ok1 = FARM.dispose(); const g1 = SCENES.snapshot().geo; SCENES.enter('farm', { instant: true }); const g2 = SCENES.snapshot().geo; return { ok1, g0, g1, g2, built: FARM.built }; });

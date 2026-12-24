@@ -8,7 +8,7 @@ async function run(b, mode, o) {
   if (fs.existsSync(__dirname + '/../public/vendor/three.min.js')) await ctx.route(/cdnjs\.cloudflare\.com/, r => r.fulfill({ body: fs.readFileSync(__dirname + '/../public/vendor/three.min.js'), contentType: 'text/javascript' }));
   await ctx.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort()); await ctx.addInitScript(() => { localStorage.setItem('ff_crowd', '"off"'); localStorage.setItem('ff_sound', 'false'); });
   const p = await ctx.newPage(), errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('console', m => { if (m.type() === 'error' && !/Failed to load resource|net::/.test(m.text())) errs.push(m.text().slice(0, 200)); });
-  await p.goto(BASE); await p.waitForFunction(() => typeof FARM !== 'undefined' && typeof CAREER !== 'undefined' && typeof JOURNEY !== 'undefined');
+  await p.goto(BASE); await p.waitForFunction(() => typeof FARM !== 'undefined' && typeof CAREER !== 'undefined' && typeof JOURNEY !== 'undefined', null, { timeout: 90000 });
   const r = await p.evaluate(async ({ mode, o }) => {
     const mk = i => ({ id: 'h' + i, name: ['Bay Majesty', 'Copper Coast'][i], attrs: { top: 70, acc: 68, end: 66, spr: 70, rec: 64, tem: 62, agi: 63, sta: 65 }, pot: { top: 88, acc: 84, end: 82, spr: 86, rec: 78, tem: 76, agi: 74, sta: 80 }, look: { type: 'bay', coat: '#7a4a28', face: 'star', socks: [0, 1, 0, 2] }, silk: '#d62828', silk2: '#f4f1ea', silkPat: 'hoops', born: 1, history: [] });
     const C0 = { v: 3, seed: 7777, stable: 'Southern Cross Stable', horses: [mk(0), mk(1)], active: 0, trophies: [], wins: 5, history: [], season: null, created: 1, cash: 200000 }; SEASON.migrate(C0);
@@ -40,7 +40,7 @@ async function run(b, mode, o) {
 }
 (async () => {
   const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
-  const [q, s, f, m] = await Promise.all([run(b, 'quick'), run(b, 'standard'), run(b, 'full'), run(b, 'standard', { mash: true })]);
+  const [q, s] = await Promise.all([run(b, 'quick'), run(b, 'standard')]), [f, m] = await Promise.all([run(b, 'full'), run(b, 'standard', { mash: true })]);
   ok(q.choices === 'quick,standard,full', 'leaving the farm offers quick, standard and full'); ok(!q.on && q.race, 'quick goes straight to the race, as before');
   ok(s.on && ['arrive', 'yard', 'warm', 'gates'].every(k => s.stages.some(x => x.startsWith(k))) && !s.stages.includes('stalls'), `standard: ${s.stages.join(' > ')} (${s.secs}s)`);
   ok(s.secs < 90, 'standard takes under a minute and a half without touching anything');

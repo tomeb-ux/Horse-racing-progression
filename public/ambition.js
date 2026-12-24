@@ -142,7 +142,7 @@ const AMBITION = (() => {
     }
     if ((place === 1 || place === 2) && fin(o.margin) && o.margin >= 0 && o.margin < 0.08) { r.close.push({ day: C.day | 0, race: meta.name, won: place === 1, m: Math.round(o.margin * 1000) / 1000, other: o.other || "" }); if (r.close.length > 8) r.close.shift(); }
     // qualified for something bigger than before
-    const best = ALLR.filter(m => gradeOf(m) >= 3 && SX.eligibility(h, m).ok).reduce((a, m) => Math.max(a, gradeOf(m)), 0); if (best >= 3) say("q" + best, `${who} has qualified for ${best === 5 ? "a first Group 1" : "a first " + GRADE[best] + " race"}.`);
+    const best = ALLR.filter(m => gradeOf(m) >= 3 && SX.eligibility(h, m).ok).reduce((a, m) => Math.max(a, gradeOf(m)), 0); if (best >= 3 && !(h.history || []).some(e => facts(e).g >= best)) say("q" + best, `${who} has qualified for ${best === 5 ? "a first Group 1" : "a first " + GRADE[best] + " race"}.`);
     if (h.target) { const m = metaOf(h.target); if (m && m.id !== meta.id && SX.eligibility(h, m).ok) say("t-" + m.id, `${who} meets every condition for ${the(m.name)}.`); if (m && m.id === meta.id && place === 1) { r.hit = (r.hit | 0) + 1; ms.push("Target achieved: " + m.name + "."); h.target = null; } }
     const lr = r.rat[r.rat.length - 1]; if (!lr || lr[1] !== rate(h)) { r.rat.push([C.day | 0, rate(h)]); if (r.rat.length > 24) r.rat.splice(1, 1); }
     for (const t of ms) { r.ms.push([C.day | 0, t]); news(C, t, h.id, g === 5 && place === 1); } while (r.ms.length > 24) r.ms.shift();

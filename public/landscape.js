@@ -126,7 +126,7 @@ const LANDSCAPE = (() => {
     const L = P.shrubs; if (!L.length) return; const keep = [0.3, 0.6, 1][detail()], g0 = new THREE.IcosahedronGeometry(1, 1), a = g0.attributes.position; for (let i = 0; i < a.count; i++) { const x = a.getX(i), y = a.getY(i), z = a.getZ(i), k = 0.8 + 0.45 * GFX.fbm(x * 1.6 + 4, y * 1.6 + z * 1.3, 1e6, 9, 2); a.setXYZ(i, x * k * 1.15, y * k * 0.78 + 0.42, z * k); } g0.computeVertexNormals();
     const gg = GFX.paint(g0, (c, x, y) => { const t = clampL(y / 1.1, 0, 1); c.setRGB(0.45 + 0.55 * t, 0.45 + 0.55 * t, 0.45 + 0.5 * t); }), items = [], cols = [], dm = new THREE.Object3D(), HUE = [0x5d7a3e, 0x4a6436, 0x74804a, 0x3f5c38];
     L.forEach((b, i) => { if (GFX.hash(i, 5, 9) > keep) return; dm.position.set(b[0], 0, b[1]); dm.rotation.set(0, i * 2.4, 0); dm.scale.set(b[2] * (1 + 0.5 * GFX.hash(i, 1, 1)), b[2], b[2]); dm.updateMatrix(); items.push({ m: dm.matrix.clone(), x: b[0], y: 0, z: b[1] }); C.copy(lin(HUE[Math.floor(b[3] * 3.99)])).multiplyScalar(0.85 + 0.35 * GFX.hash(i, 3, 3)); cols.push(C.r, C.g, C.b); });
-    GFX.chunked(G, items, [gg], vc({ flatShading: false }), { cell: 320, colors: new Float32Array(cols), cy: 0.5, rad: 3, shadow: false, name: "shrubs" });
+    GFX.chunked(G, items, [gg], vc({ flatShading: false }), { cell: 800, colors: new Float32Array(cols), cy: 0.5, rad: 3, shadow: false, name: "shrubs" });
   }
 
   // people with a job to do at the post: photographers down at the inside rail, stewards and an ambulance crew outside; they lift the camera and fire as the field comes in

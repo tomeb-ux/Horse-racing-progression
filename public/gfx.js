@@ -559,7 +559,7 @@ const GFX = (() => {
       L.forEach((t, i) => { dm.position.set(t.x, t.y || 0, t.z); dm.rotation.set(0, t.rot != null ? t.rot : r() * 6.28, 0); const s = t.s || 1; dm.scale.set(s * (0.9 + r() * 0.2), s, s * (0.9 + r() * 0.2)); dm.updateMatrix();
         items.push({ m: dm.matrix.clone(), x: t.x, y: t.y || 0, z: t.z }); col.setRGB(0.86 + r() * 0.22, 0.86 + r() * 0.22, 0.82 + r() * 0.2); colors[i * 3] = col.r; colors[i * 3 + 1] = col.g; colors[i * 3 + 2] = col.b;
         if (crown) { const cl = [], cc = []; crownItems(sp, dm.matrix, t.x, t.y || 0, t.z, r, cl, cc); crowns.push({ cl, cc }); } });
-      const cells = chunked(group, items, crown ? [raceTrunkGeo(sp), raceTreeFar(sp)] : [treeGeo(sp), treeGeo(sp, true)], crown ? farTreeMat() : treeMat(), { cell: 260, colors, cy: 8, rad: 10, px: [260], size: 14, shadow: true, shadowLo: false, name: "trees" });
+      const cells = chunked(group, items, crown ? [raceTrunkGeo(sp), raceTreeFar(sp)] : [treeGeo(sp), treeGeo(sp, true)], crown ? farTreeMat() : treeMat(), { cell: 380, colors, cy: 8, rad: 10, px: [260], size: 14, shadow: true, shadowLo: false, name: "trees" });
       if (!crown) continue;
       for (const cell of cells) {            // the shared canopy clump, instanced, as a CHILD of this cell's near-LOD trunk mesh: it is drawn (and casts its shadow) exactly when the near LOD is
         let n = 0; for (const i of cell.idx) n += crowns[i].cl.length;

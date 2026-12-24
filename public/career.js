@@ -1395,7 +1395,8 @@ const CAREER = (() => {
     const s = S(), h = C.horses[hi], meta = SEASON.roundDef(s, idx);
     if (!h || idx !== s.cur || SEASON.done(s) || s.rounds[idx].st !== "open") { openHub(); return false; }
     if (!SEASON.eligibility(h, meta).ok) { toast(h.name + " isn't qualified for the " + meta.name, "warn", 2); return false; }
-    if (racedToday(h)) { toast(h.name + " has already raced today — give him a day", "warn", 2.6); return false; }
+    const re = ((C.cal && C.cal.events) || []).find(x => x.kind === "round" && x.round === idx), later = !!(re && re.day > C.day);   // entering a round moves the calendar on to its day
+    if (!later && racedToday(h)) { toast(h.name + " has already raced today — give him a day", "warn", 2.6); return false; }
     const fee = payEntryFee(`entry:s${s.n}:${meta.id}:${h.id}`, meta, h); if (!fee.ok) return false;
     const at = atmoOf(meta, "off", idx);
     C.active = hi; CORE.enterRound(C, idx); save();           // the date becomes the round's scheduled day (the weekly bills fall due on the way)
@@ -1635,6 +1636,7 @@ const CAREER = (() => {
     if (!info || !h) return { ok: false, error: "That race or horse isn't available." };
     if (!info.open) return { ok: false, error: info.why || "That race can't be booked yet." };
     if (!SEASON.eligibility(h, info.meta).ok) return { ok: false, error: h.name + " isn't qualified for the " + info.name + "." };
+    if (h.lastRaceDay != null && (h.lastRaceDay | 0) === (info.day | 0)) return { ok: false, error: h.name + " has already raced that day. Pick another day or another horse." };
     const fee = feeOf(info.meta); if (C.cash < fee) return { ok: false, error: `The entry fee is ${money(fee)} and the stable has ${money(C.cash)}. Ask the stable club for an advance at the desk, or pick a cheaper race.`, fee };
     C.booking = { eid: info.eid, hid: h.id, kind: info.kind, ref: info.ref, round: info.round, name: info.name, venue: info.venue, day: info.day, at: C.day };
     C.active = C.horses.indexOf(h); save(); return { ok: true, booking: Object.assign({}, C.booking) };

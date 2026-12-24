@@ -60,7 +60,7 @@ let pass = 0, fail = 0; const ok = (c, m) => { if (c) { pass++; console.log(' âœ
 
   console.log('\nâ€” creating a horse from an empty box on the farm');
   await ev(() => { CAREER.data.wins = 30; }); await step(0.05, 3);
-  s = await ev(() => ({ pts: FARMCARE.points().filter(q => q.id === 'vacant').map(q => q.i + ':' + q.text), free: CAREER.slotsFree() })); ok(s.free === 4 && s.pts.length === 1 && s.pts[0].startsWith('1:'), `the first empty unlocked box offers "${(s.pts[0] || '').slice(2)}" (${s.free} boxes free)`);
+  s = await ev(() => ({ pts: FARMCARE.points().filter(q => q.id === 'vacant').map(q => q.i + ':' + q.text), free: CAREER.slotsFree() })); ok(s.free === 6 && s.pts.length === 1 && s.pts[0].startsWith('1:'), `the first empty unlocked box offers "${(s.pts[0] || '').slice(2)}" (${s.free} boxes free)`);
   await ev(() => { const st = FARM._test.stalls[1]; FARM._test.setPos(st.x + 0.35, -21.4); }); await step(0.05, 4); s = await ev(() => FARM.info()); ok(s.near === 'vacant', 'walking up to it shows the prompt: ' + s.prompt);
   await p.keyboard.press('e'); await step(0.05, 3); await frames(3); s = await ev(() => ({ ui: ui.state, creator: !!document.getElementById('car_create') && !document.getElementById('car_create').hidden, txt: (document.getElementById('car_create') || {}).innerText || '' })); s.market = await ev(() => !!document.querySelector('[data-mktab="create"]')); ok(s.market, 'E opens the Horse Market (since Phase 10 the empty box opens the market; its Create tab leads to the same creator)');
   const nh = await ev(() => { const h = CAREER.data.horses.length; return h; });
