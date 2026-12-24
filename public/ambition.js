@@ -192,6 +192,12 @@ const AMBITION = (() => {
     const now = rate(h), pr = Math.round(AK.reduce((s, k) => s + h.pot[k], 0) / 8);
     return TARGETS.map(m => { const q = (m.req.find(r => r.k === "rating") || {}).min || 0, s = SX.suitability(h.attrs, m.dist), sp = SX.suitability(h.pot, m.dist), mt = meeting(C, m.id); return { id: m.id, name: m.name, venue: m.venue, dist: m.dist, grade: m.grade, g: gradeOf(m), prize: K.purseLabel(m), crown: !!m.crown, need: q, gap: q - now, suit: s.label, days: mt ? mt.day - C.day : null, reach: q <= pr, score: SUITW[s.label] * 2 + SUITW[sp.label] + gradeOf(m) - Math.max(0, q - now) * 0.7 - (q > pr ? 20 : 0) - (mt ? 0 : 3) }; }).sort((a, b) => b.score - a.score);
   }
+  // one plain line for the farm's daily panel: the target race and its next step, or the nearest ambition
+  function farmLine(C) {
+    const b = C.booking, L = (C.horses || []).filter(h => !h.retired && h.target); L.sort((x, y) => (b && b.hid === y.id ? 1 : 0) - (b && b.hid === x.id ? 1 : 0));
+    for (const h of L) { const r = road(C, h); if (!r) continue; const todo = r.steps.find(s => !s.ok); return `${h.name}: ${r.name}${r.days != null ? ` in ${r.days} day${r.days === 1 ? "" : "s"}` : ""}. ${todo ? "Next: " + todo.label.toLowerCase() + (r.advice[0] ? ". " + r.advice[0] : ".") : "Everything is in order."}`; }
+    const a = nextAmbition(C); return a ? a.label : "";
+  }
   function setTarget(C, hid, id) { const h = (C.horses || []).find(x => x.id === hid); if (!h || (id && !metaOf(id))) return { ok: false }; h.target = id || null; return { ok: true }; }
 
   // ---------------------------------------------------------------- which of the stable's horses suits a race best (real attributes, going and fitness; a guide, never a promise)
@@ -200,6 +206,6 @@ const AMBITION = (() => {
     const L = (C.horses || []).filter(h => !h.retired).map(h => { const el = SX.eligibility(h, meta), s = SX.suitability(h.attrs, meta.dist).label, g = goingFit(h, going || "good"), fit = Math.round(h.fitness || 0); return { hid: h.id, name: h.name, rating: rate(h), suit: s, going: g, fit, ok: el.ok, why: el.reqs.filter(r => !r.ok).map(r => r.label + ": " + r.detail), score: SX.racePower(K.raceAttrs(C, h).attrs, meta.dist) + SUITW[g] * 0.35 }; }).sort((a, b) => b.ok - a.ok || b.score - a.score);
     if (L[0] && L[0].ok) L[0].best = true; return L;
   }
-  return { LEVELS, REP, AMBS, TARGETS, GRADE, G1, METRO, gradeOf, facts, runsOf, levelNow, reputation, ambitions, nextAmbition, sync, invites, inviteRun, inviteGone, claim, onRace, story, road, suggest, setTarget, meeting, compare, goingFit, kept, ensure, rate, news };
+  return { LEVELS, REP, AMBS, TARGETS, GRADE, G1, METRO, gradeOf, facts, runsOf, levelNow, reputation, ambitions, nextAmbition, sync, invites, inviteRun, inviteGone, claim, onRace, story, road, farmLine, suggest, setTarget, meeting, compare, goingFit, kept, ensure, rate, news };
 })();
 if (typeof module !== "undefined" && module.exports) module.exports = AMBITION;

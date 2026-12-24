@@ -31,8 +31,9 @@ const FARMTASKS = (() => {
     try {
       if (t.kind === "feed" || t.kind === "groom" || t.kind === "prepare") return stallFront(t.hid);
       if (t.kind === "train") { const f = stallFront(t.hid); return f ? { x: f.s.x - 1.5, z: -21.3 } : null; }
-      if (t.kind === "wash") return { x: -11.2, z: -19.2 };
-      if (t.kind === "drill") return { x: -6.6, z: 20.2 };
+      const led = t.hid && FARMCARE.ledHid() === t.hid;                                        // a job away from the box starts at the box: the horse has to be led out first
+      if (t.kind === "wash") return led || !picked ? { x: -11.2, z: -19.2 } : stallFront(t.hid);
+      if (t.kind === "drill") return led || !picked ? { x: -6.6, z: 20.2 } : stallFront(t.hid);
       if (t.kind === "book" || t.kind === "race") return spot ? { x: spot.x, z: spot.z + 1.8 } : null;
       if (t.kind === "rest") { const v = FARMWORLD.L.house; return { x: v.x1 + 1.6, z: (v.z0 + v.z1) / 2 }; }
       if (t.kind === "hay" && FARMAMBIENT.truck) { const g = FARMAMBIENT.truck.g.position; return { x: g.x + 4, z: g.z }; }
@@ -41,7 +42,19 @@ const FARMTASKS = (() => {
   }
 
   // ---------------------------------------------------------------- the daily panel (O folds it away, H hands the routine care to the stable hands, N ends the day)
-  let open = true, armT = 0, raceKey = "", raceInfo = null;
+  let open = true, armT = 0, raceKey = "", raceInfo = null, picked = null, others = false;
+  // the task you are on: the one you chose from the list while it is still to do, otherwise the suggested next one
+  const current = () => { if (!list) return null; const t = picked && list.pending.find(x => x.id === picked); if (picked && !t) picked = null; return t || list.next; };
+  function pick(id) { if (!list) return false; const t = list.pending.find(x => x.id === id); if (!t) return false; picked = picked === id ? null : id; lastKey = ""; try { audio.tapGood(0.2, 0); } catch (e) {} render(); return true; }
+  // what has to happen first, and where the job is done: said in words next to the chosen task
+  function how(t) {
+    if (!t) return ""; const s = t.hid && stallFront(t.hid), box = s ? "box " + (s.i + 1) : "its box", led = (() => { try { return FARMCARE.ledHid() === t.hid; } catch (e) { return false; } })(), n = t.name || "the horse";
+    if (t.kind === "feed") return `At ${box}: press E, then Feed.`; if (t.kind === "groom") return `At ${box}: press E, then Groom.`; if (t.kind === "prepare") return `At ${box}: press E, then Tack up.`;
+    if (t.kind === "train") return `The training board beside ${box}: press E.`; if (t.kind === "book") return "The race board by the stables: press E."; if (t.kind === "race") return "Tack up, lead out, load the float and drive; or leave from the race board.";
+    if (t.kind === "wash") return led ? "Walk to the wash bay and press E." : `First lead ${n} out of ${box}, then walk to the wash bay.`;
+    if (t.kind === "drill") return led ? "Walk to the oval gate and press E." : `First tack up and lead ${n} out of ${box}, then go to the oval.`;
+    if (t.kind === "rest") return "At the farmhouse door, or press N here."; if (t.kind === "hay") return "At the truck: press E."; return "";
+  }
   const CSS = `#farmTask{position:absolute;right:max(14px,env(safe-area-inset-right,0px));top:max(14px,env(safe-area-inset-top,0px));width:min(312px,calc(100vw - 28px));max-height:calc(100vh - 150px);overflow:hidden;background:rgba(9,14,11,.84);border:1px solid #33443a;border-top:3px solid #e8c35a;border-radius:12px;padding:10px 14px 11px;color:#f2efe6;font-family:var(--font-b,system-ui);font-size:12.5px;line-height:1.4;box-sizing:border-box}
     #farmTask .h{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font:800 10.5px var(--font-d,system-ui);letter-spacing:.13em;color:#e8c35a;white-space:nowrap}#farmTask .h small{font:600 10.5px var(--font-b,system-ui);letter-spacing:.02em;color:#9fac9f}
     #farmTask .now{font:800 16px/1.25 var(--font-d,system-ui);margin:3px 0 1px}#farmTask .dim{color:#a9b4a9;font-size:11.5px}
@@ -49,11 +62,14 @@ const FARMTASKS = (() => {
     #farmTask .st{display:flex;gap:10px;margin-top:3px}#farmTask .st span{flex:1;color:#a9b4a9;font-size:10.5px}#farmTask .st b{float:right;color:#f2efe6}#farmTask .bar{height:4px;border-radius:3px;background:rgba(255,255,255,.13);margin-top:2px;overflow:hidden}#farmTask .bar i{display:block;height:100%;border-radius:3px}
     #farmTask .t{display:flex;gap:7px;margin:1px 0}#farmTask .t i{font-style:normal;width:12px;color:#e8c35a}#farmTask .t.d{color:#83917f}#farmTask .t.d i{color:#6fc58a}#farmTask .t.o{color:#a9b4a9}
     #farmTask button{pointer-events:auto;cursor:pointer;display:flex;justify-content:space-between;align-items:center;width:100%;margin-top:6px;padding:7px 11px;border-radius:8px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.06);color:#f2efe6;font:700 12px var(--font-b,system-ui);text-align:left}#farmTask button.go{border-color:#e8c35a;background:linear-gradient(90deg,#e8c35a,#d9a93a);color:#1a1405;font-weight:800}#farmTask kbd{opacity:.75;font:700 11px var(--font-b,system-ui)}
+    #farmTask button.t{margin:1px -6px;width:calc(100% + 12px);padding:3px 6px;border:1px solid transparent;background:none;font-weight:500;font-size:12.5px;justify-content:flex-start;border-radius:7px}#farmTask button.t:hover{background:rgba(255,255,255,.07)}#farmTask button.t.on{background:rgba(232,195,90,.15);border-color:rgba(232,195,90,.6);font-weight:700}#farmTask button.t kbd{margin-left:auto;opacity:.45;font-size:10px}
+    #farmTask{display:flex;flex-direction:column;max-height:calc(100vh - 96px)!important}#farmTask[hidden]{display:none}#farmTask .bd{overflow-y:auto;pointer-events:auto;min-height:0;scrollbar-width:thin;scrollbar-color:#4a5a4f transparent;margin-right:-6px;padding-right:6px}#farmTask .ft{flex:none;border-top:1px solid rgba(255,255,255,.12);margin-top:8px}
+    #farmTask .how{color:#d9cfa8;font-size:11.5px;margin:2px 0 0}#farmTask .q{display:grid;grid-template-columns:repeat(4,1fr);gap:5px}#farmTask .q button{margin-top:7px;padding:6px 2px;justify-content:center;font-size:11px;text-align:center}
     #farmTask .pz{color:#e8c35a;font-weight:700}@media (max-width:720px){#farmTask{top:auto;bottom:84px}}@media (max-height:640px){#farmTask{overflow:auto;pointer-events:auto;max-height:calc(100vh - 110px)}#farmTask .opt{display:none}}`;
   function ensureBanner() {
     if (el) return; if (!document.getElementById("farmTaskCss")) { const s = document.createElement("style"); s.id = "farmTaskCss"; s.textContent = CSS; document.head.appendChild(s); }
     el = document.createElement("div"); el.id = "farmTask"; el.hidden = true; try { open = localStorage.getItem("ff_dayPanel") !== "0"; } catch (e) {} F.hud.appendChild(el);
-    el.addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; if (b.dataset.a === "hand") handOver(); else if (b.dataset.a === "end") endDay(); });
+    el.addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; b.blur(); if (b.dataset.t) pick(b.dataset.t); else act(b.dataset.a); });
   }
   // the next race: the booked one, else the next one on the calendar (all from the career)
   function nextRace() {
@@ -72,19 +88,45 @@ const FARMTASKS = (() => {
   }
   const bar = (n, v, c) => `<span>${n}<b>${Math.round(v)}</b><div class="bar"><i style="width:${Math.max(3, Math.min(100, v))}%;background:${c || (v >= 75 ? "#5fc97e" : v >= 55 ? "#e8c35a" : "#e07a4a")}"></i></div></span>`;
   function render() {
-    if (!el || !list) return; const n = list.next, C = CAREER.data, h = C.horses.find(x => x.id === list.focus), st = h ? (() => { try { return CAREER.care.status(h.id); } catch (e) { return null; } })() : null, R = nextRace();
-    const key = JSON.stringify([open, armT > 0, C.day, n && n.id, n && n.label, list.done, list.total, list.pending.map(t => t.id), h && [h.id, h.fitness | 0, h.composure | 0], st && st.readiness | 0, R]); if (key === lastKey) return; lastKey = key;
-    const mine = list.tasks.filter(t => !t.optional && !t.routine && t.kind !== "rest"), rout = list.tasks.filter(t => t.routine), rDone = rout.filter(t => t.done).length, others = list.pending.filter(t => t !== n && !t.optional), raceDay = !!(R && R.booked && R.days === 0), req = list.pending.filter(t => !t.optional && t.kind !== "rest");
-    const row = t => `<div class="t${t.done ? " d" : ""}"><i>${t.done ? "✓" : "○"}</i><span>${esc(t.label)}</span></div>`;
-    let s = `<div class="h"><span>${n && n.kind !== "rest" ? `NEXT TASK · ${list.done} OF ${list.total} DONE TODAY` : "TODAY'S WORK IS DONE"}</span><small>${open ? "O hide" : "O show"}</small></div><div class="now">${esc(n ? (n.kind === "rest" ? "End the day when you like" : n.label) : "Nothing left to do today")}</div>`;
-    if (!open) { if (others.length) s += `<div class="dim">Then: ${others.slice(0, 2).map(t => esc(t.label)).join(" · ")}</div>`; el.innerHTML = s; return; }
-    if (h) s += `<div class="s"><div style="display:flex;justify-content:space-between"><b>${esc(h.name)}</b><span class="dim">${h.fitness >= 85 ? "Fit" : h.fitness >= 70 ? "Fresh" : h.fitness >= 50 ? "Tired" : "Needs a spell"}</span></div><div class="st">${bar("Fitness", h.fitness || 0)}${bar("Composure", h.composure || 0)}${st && st.readiness != null ? bar("Readiness", st.readiness) : ""}</div></div>`;
-    if (mine.length) s += `<div class="s">${mine.slice(0, 7).map(row).join("")}</div>`;
-    if (rout.length) s += `<div class="s"><div class="t${rDone === rout.length ? " d" : ""}"><i>${rDone === rout.length ? "✓" : "○"}</i><span>Other horses: feeding, grooming, washing · ${rDone} of ${rout.length}</span></div>${list.routine.length ? `<button data-a="hand"><span>Leave it to the stable hands</span><kbd>H</kbd></button>` : ""}</div>`;
-    const opt = list.pending.find(t => t.optional && t.kind === "drill" && t.hid === list.focus); if (opt) s += `<div class="t o opt" style="margin-top:5px"><i>+</i><span>Optional: a drill with ${esc(h ? h.name : "")}</span></div>`;
+    if (!el || !list) return; const n = current(), C = CAREER.data, h = C.horses.find(x => x.id === list.focus), st = h ? (() => { try { return CAREER.care.status(h.id); } catch (e) { return null; } })() : null, R = nextRace();
+    const hw = how(n), dl = R && R.booked ? R.days : 0, key = JSON.stringify([open, picked, others, hw, armT > 0, C.day, n && n.id, n && n.label, list.done, list.total, list.pending.map(t => t.id), h && [h.id, h.fitness | 0, h.composure | 0], st && st.readiness | 0, R]); if (key === lastKey) return; lastKey = key;
+    const mine = list.tasks.filter(t => !t.optional && !t.routine && t.kind !== "rest"), rout = list.tasks.filter(t => t.routine), rDone = rout.filter(t => t.done).length, after = list.pending.filter(t => t !== n && !t.optional), raceDay = !!(R && R.booked && R.days === 0), req = list.pending.filter(t => !t.optional && t.kind !== "rest");
+    rows = []; const row = t => { if (t.done) return `<div class="t d"><i>✓</i><span>${esc(t.label)}</span></div>`; rows.push(t.id); return `<button class="t${n && t.id === n.id ? " on" : ""}${t.optional ? " o" : ""}" data-t="${esc(t.id)}"><i>${t.optional ? "+" : n && t.id === n.id ? "▸" : "○"}</i><span>${esc(t.label)}</span>${rows.length < 10 ? `<kbd>${rows.length}</kbd>` : ""}</button>`; };
+    let s = `<div class="h"><span>${n && n.kind !== "rest" ? `${picked ? "YOUR TASK" : "NEXT TASK"} · ${list.done} OF ${list.total} DONE TODAY` : "TODAY'S WORK IS DONE"}</span><small>${open ? "O hide" : "O show"}</small></div><div class="now">${esc(n ? (n.kind === "rest" ? "End the day when you like" : n.label) : "Nothing left to do today")}</div>${hw && n.kind !== "rest" ? `<div class="how">${esc(hw)}</div>` : ""}`;
+    if (!open) { if (after.length) s += `<div class="dim">Then: ${after.slice(0, 2).map(t => esc(t.label)).join(" · ")}</div>`; el.innerHTML = s; return; }
+    s += `<div class="bd">`; if (h) s += `<div class="s"><div style="display:flex;justify-content:space-between"><b>${esc(h.name)}</b><span class="dim">${h.fitness >= 85 ? "Fit" : h.fitness >= 70 ? "Fresh" : h.fitness >= 50 ? "Tired" : "Needs a spell"}</span></div><div class="st">${bar("Fitness", h.fitness || 0)}${bar("Composure", h.composure || 0)}${st && st.readiness != null ? bar("Readiness", st.readiness) : ""}</div></div>`;
+    if (mine.length) s += `<div class="s">${mine.slice(0, 8).map(row).join("")}</div>`;
+    if (rout.length) s += `<div class="s"><button class="t${rDone === rout.length ? " d" : ""}" data-a="others"><i>${rDone === rout.length ? "✓" : others ? "▾" : "▹"}</i><span>Other horses: feeding, grooming, washing · ${rDone} of ${rout.length}</span></button>${others ? rout.filter(t => !t.done).map(row).join("") : ""}${list.routine.length ? `<button data-a="hand"><span>Leave it to the stable hands</span><kbd>H</kbd></button>` : ""}</div>`;
+    const opts = list.pending.filter(t => t.optional && (t.hid === list.focus || t.kind === "hay")); if (opts.length) s += `<div class="opt" style="margin-top:4px">${opts.map(row).join("")}</div>`;
+    const left = list.pending.filter(t => t.kind === "feed" || t.kind === "groom" || t.kind === "wash" || t.kind === "prepare"); if (left.length > list.routine.length) s += `<button data-a="rest"><span>Have the staff do the rest of the care</span><kbd>J</kbd></button>`;
+    { const A = ambitionLine(); if (A) s += `<div class="s"><div class="h" style="color:#9fd6ae"><span>WHAT YOU ARE WORKING TOWARDS</span></div><div style="margin-top:2px">${esc(A)}</div></div>`; }
     if (R) s += `<div class="s"><div class="h" style="${R.level >= 5 ? "" : "color:#9fd6ae"}"><span>${R.booked ? "YOUR NEXT RACE" : "COMING UP"}</span><small>${R.days === 0 ? "today" : R.days === 1 ? "tomorrow" : "in " + R.days + " days"}</small></div><div style="font-weight:800;margin-top:2px">${R.level >= 5 ? "★ " : ""}${esc(R.name)}</div><div class="dim">${esc([R.venue, R.dist ? R.dist.toLocaleString("en-AU") + " m" : "", R.date].filter(Boolean).join(" · "))}</div>${R.prize ? `<div class="pz">${esc(R.prize)}</div>` : ""}${prepTip(h, st, R) ? `<div class="dim" style="color:#cfd8c9;margin-top:2px">${esc(prepTip(h, st, R))}</div>` : ""}</div>`;
+    s += `</div><div class="ft"><div class="q"><button data-a="train">Train</button><button data-a="stable">Stable</button><button data-a="cal">Calendar</button><button data-a="map">Map</button></div>`;
+    if (R && R.booked && dl > 0) s += `<button data-a="torace" title="Every day in between is played out: care, training plans and bills all happen as usual"><span>${dl === 1 ? "Go to race day" : `Move on ${dl} days to race day`}</span><kbd>Y</kbd></button>`;
     if (!raceDay) s += `<button data-a="end" class="${req.length ? "" : "go"}" style="margin-top:9px"><span>${armT > 0 ? "Press again to end the day" : "END DAY"}${armT > 0 ? "" : req.length ? ` <span style="font-weight:500;color:#a9b4a9">· ${req.length} left</span>` : ""}</span><kbd>N</kbd></button>`;
-    el.innerHTML = s;
+    const old = el.querySelector(".bd"), y = old ? old.scrollTop : 0; el.innerHTML = s + "</div>"; const nb = el.querySelector(".bd"); if (nb) nb.scrollTop = y;
+  }
+  // the one ambition or target that is closest: read from the career's own ambitions
+  function ambitionLine() {
+    try { const C = CAREER.data, T = typeof AMBITION !== "undefined" && AMBITION.farmLine ? AMBITION.farmLine(C) : ""; return T || ""; } catch (e) { return ""; }
+  }
+  let rows = [];
+  function act(a) {
+    if (a === "hand") return handOver(); if (a === "end") return endDay(); if (a === "rest") return doRest(); if (a === "torace") return toRaceDay(); if (a === "others") { others = !others; lastKey = ""; render(); return true; }
+    if (!F || F.blocked()) return false; const hid = (current() && current().hid) || (list && list.focus);
+    if (a === "train" && hid) { F.openPanel("train", { hid }); return true; } if (a === "cal") { F.openPanel("calendar"); return true; } if (a === "map") { F.openPanel("map"); return true; } if (a === "stable") { F.openPanel("stable"); return true; } return false;
+  }
+  // one care job through the career's own rules (each counts once a day, whoever does it)
+  function careFor(t) { const c = CAREER.care; const o = t.kind === "feed" ? c.feed(t.hid, 0) : t.kind === "groom" ? c.groom(t.hid) : t.kind === "wash" ? c.wash(t.hid) : t.kind === "prepare" ? c.prepare(t.hid) : null; if (o && o.ok && t.kind === "prepare") { const g = F.horses.find(h => h.userData.hid === t.hid); if (g) FARMCARE.setTack(g, true); } return !!(o && o.ok); }
+  function careAll() { let n = 0; const r = compute(); if (r) for (const t of r.pending) { try { if (careFor(t)) n++; } catch (e) { console.error(e); } } return n; }
+  function doRest() { if (!list || !F || F.blocked()) return false; const n = careAll(); if (n) { try { toast(`The staff have finished the rest of the day's care (${n} job${n === 1 ? "" : "s"})`, "good", 2.8); } catch (e) {} try { FARMDAY.changed(); } catch (e) {} } acc = 99; lastKey = ""; return true; }
+  // on to race day: every day in between really happens (care by the staff, the training plans, bills, recovery), one after the other, and it stops early if something needs you
+  function toRaceDay() {
+    if (!F || F.blocked()) return false; const b = CAREER.data.booking; if (!b) { F.openPanel("calendar"); return true; } const d0 = CAREER.data.day; if (b.day <= d0) { try { toast("Your race is today", "info", 2.4); } catch (e) {} return true; }
+    if (FARMCARE.led) FARMCARE.release(); const h = CAREER.data.horses.find(x => x.id === b.hid), f0 = h ? h.fitness : 0, m0 = CAREER.data.cash; let stop = "", n = 0;
+    while (CAREER.data.day < b.day && n < 60) { careAll(); const r = CAREER.care.rest(); if (!r.ok) { stop = r.reason === "round-today" ? "a championship round is on today: enter it or skip it on the calendar" : "something needs your attention"; break; } n++; if (!CAREER.data.booking) { stop = "the booking has changed"; break; } }
+    picked = null; raceKey = lastKey = ""; const days = CAREER.data.day - d0, f1 = h ? h.fitness : 0, dm = CAREER.data.cash - m0;
+    F.dayJump(`${days} day${days === 1 ? "" : "s"} later: ${CAREER.care.today}. ${h ? `${h.name}'s fitness ${Math.round(f0)} → ${Math.round(f1)}. ` : ""}${dm ? `Bills and income ${dm < 0 ? "−" : "+"}$${Math.abs(Math.round(dm)).toLocaleString("en-AU")}. ` : ""}${stop ? "Stopped: " + stop + "." : "Race day."}`); acc = 99; return true;
   }
   function handOver() {
     if (!list) return false; const r = list.routine || []; if (!r.length) return false; let n = 0;
@@ -99,7 +141,8 @@ const FARMTASKS = (() => {
   function key(k) {
     if (!el || el.hidden) return false;
     if (k === "o") { open = !open; try { localStorage.setItem("ff_dayPanel", open ? "1" : "0"); } catch (e) {} lastKey = ""; render(); return true; }
-    if (k === "h") return handOver(); if (k === "n") return endDay(); return false;
+    if (k === "h") return handOver(); if (k === "n") return endDay(); if (k === "j") return doRest(); if (k === "y") return CAREER.data.booking && CAREER.data.booking.day > CAREER.data.day ? toRaceDay() : false; if (k === "t") return act("train"); if (k === "b") return act("cal");
+    if (open && /^[1-9]$/.test(k) && rows[+k - 1]) return pick(rows[+k - 1]); return false;
   }
 
   // ---------------------------------------------------------------- the race board by the stables
@@ -141,7 +184,7 @@ const FARMTASKS = (() => {
   // ---------------------------------------------------------------- the interface the farm uses
   function init(ctx) { F = ctx; }
   function enter() { ensureBanner(); try { buildBoard(); } catch (e) { console.error(e); } lastKey = ""; boardKey = ""; acc = 99; }
-  function leave() { disposeBoard(); if (el) el.hidden = true; list = null; }
+  function leave() { disposeBoard(); if (el) el.hidden = true; list = null; picked = null; }
   function dispose() { leave(); if (el) { el.remove(); el = null; } F = null; }
   // shown only while you are free to walk about: never over a menu, a drill, the wash, a drive or a panel (checked every frame, so nothing overlaps for a moment)
   function vis() { if (!F || !el) return false; const show = has() && F.place() === "out" && !F.uiHidden(); if (el.hidden === show) { el.hidden = !show; if (show) acc = 99; } return show; }
@@ -160,7 +203,7 @@ const FARMTASKS = (() => {
     if (bk) { try { return FARMDAY.quickLeave() || true; } catch (e) { return true; } }
     F.openPanel("calendar"); return true;
   }
-  const target = () => { if (!list) return null; const w = whereOf(list.next); return w ? { x: w.x, z: w.z } : null; };
-  return { init, enter, leave, dispose, frame, vis, key, endDay, handOver, nextRace, points, interact, target, compute, whereOf, get list() { return list; }, get board() { return board; }, get spot() { return spot; }, get el() { return el; } };
+  const target = () => { if (!list) return null; const w = whereOf(current()); return w ? { x: w.x, z: w.z } : null; };
+  return { init, enter, leave, dispose, frame, vis, key, endDay, handOver, nextRace, points, interact, target, current, pick, how, doRest, toRaceDay, act, compute, whereOf, get picked() { return picked; }, get list() { return list; }, get board() { return board; }, get spot() { return spot; }, get el() { return el; } };
 })();
 if (typeof module !== "undefined" && module.exports) module.exports = FARMTASKS;

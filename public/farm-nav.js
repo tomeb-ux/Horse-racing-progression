@@ -3,7 +3,7 @@
    FINAL FURLONG — GUIDANCE (Phase 6): walkable routes and the glowing ground line
    FARMNAV.find(a, b) searches a 1 m grid built from the farm's real colliders (buildings, props, every fence rail and gate) inflated by the
    walker's radius, so a route can never pass through a building or a fence; the path is then straightened (string-pulled) wherever the way is clear.
-   FARMNAV.guide(...) draws it as ONE ribbon mesh of soft dashes lying on the ground (plus a pulsing ring and a faint light column at the end — 2 more
+   FARMNAV.guide(...) draws it as ONE ribbon mesh of soft dashes lying on the ground (plus a thin ring and a soft pool of light on the ground at the end — 2 more
    draw calls) which fades with distance. Settings → "guidance lines": Full route · Subtle (only the nearest ~25 m, no column) · Off.
    ===================================================================== */
 const FARMNAV = (() => {
@@ -77,15 +77,16 @@ const FARMNAV = (() => {
     for (let i = 0; i < MAXS - 1; i++) { const a = i * 2; IDX.set([a, a + 1, a + 2, a + 1, a + 3, a + 2], i * 6); }
     geo.setAttribute("position", new THREE.BufferAttribute(P, 3)); geo.setAttribute("uv", new THREE.BufferAttribute(U, 2)); geo.setAttribute("a", new THREE.BufferAttribute(A, 1)); geo.setIndex(new THREE.BufferAttribute(IDX, 1)); geo.setDrawRange(0, 0);
     const vs = "attribute float a; varying vec2 vUv; varying float vA; void main(){ vUv = uv; vA = a; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }";
-    const fs = "uniform float time; uniform vec3 col; uniform float op; varying vec2 vUv; varying float vA; void main(){ float d = fract(vUv.x / 1.5 - time * 0.55); float dash = smoothstep(0.0, 0.14, d) * (1.0 - smoothstep(0.5, 0.66, d)); float edge = 1.0 - smoothstep(0.35, 1.0, abs(vUv.y * 2.0 - 1.0)); gl_FragColor = vec4(col, vA * (0.18 + 0.82 * dash) * edge * op); }";
+    // small chevrons that point the way and drift towards the place, over a thin steady line
+    const fs = "uniform float time; uniform vec3 col; uniform float op; varying vec2 vUv; varying float vA; void main(){ float y = abs(vUv.y * 2.0 - 1.0), d = fract((vUv.x + y * 0.22) / 1.3 - time * 0.5); float chev = smoothstep(0.0, 0.05, d) * (1.0 - smoothstep(0.16, 0.22, d)) * (1.0 - smoothstep(0.86, 1.0, y)); float line = 1.0 - smoothstep(0.1, 0.24, y); gl_FragColor = vec4(col, vA * (0.95 * chev + 0.32 * line * (1.0 - chev)) * op); }";
     const mat = new THREE.ShaderMaterial({ uniforms: { time: { value: 0 }, col: { value: new THREE.Color(1.0, 0.84, 0.4) }, op: { value: 0.8 } }, vertexShader: vs, fragmentShader: fs, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     const ribbon = new THREE.Mesh(geo, mat); ribbon.frustumCulled = false; ribbon.renderOrder = 6; ribbon.visible = false; scene.add(ribbon);
-    // the destination: a pulsing ring on the ground and a faint column of light
-    const rg = new THREE.RingGeometry(0.7, 1.05, 40); rg.rotateX(-Math.PI / 2);
+    // the destination: a thin ring on the ground and a soft pool of light
+    const rg = new THREE.RingGeometry(0.78, 0.86, 48); rg.rotateX(-Math.PI / 2);
     const rmat = new THREE.ShaderMaterial({ uniforms: { time: { value: 0 }, col: { value: new THREE.Color(1.0, 0.84, 0.4) }, op: { value: 0.8 } }, vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }", fragmentShader: "uniform float time; uniform vec3 col; uniform float op; varying vec2 vUv; void main(){ gl_FragColor = vec4(col, op * (0.55 + 0.45 * sin(time * 3.0))); }", transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, side: THREE.DoubleSide });
     const ring = new THREE.Mesh(rg, rmat); ring.frustumCulled = false; ring.renderOrder = 6; ring.visible = false; scene.add(ring);
-    const cg = new THREE.CylinderGeometry(0.28, 0.28, 11, 14, 1, true); cg.translate(0, 5.5, 0);
-    const cmat = new THREE.ShaderMaterial({ uniforms: { col: { value: new THREE.Color(1.0, 0.84, 0.4) }, op: { value: 0.8 } }, vertexShader: "varying float vH; void main(){ vH = position.y / 11.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }", fragmentShader: "uniform vec3 col; uniform float op; varying float vH; void main(){ gl_FragColor = vec4(col, op * 0.5 * (1.0 - vH) * (1.0 - vH)); }", transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
+    const cg = new THREE.CircleGeometry(1.25, 36); cg.rotateX(-Math.PI / 2);                                // a soft pool of light on the ground inside the ring (no column in the air)
+    const cmat = new THREE.ShaderMaterial({ uniforms: { time: { value: 0 }, col: { value: new THREE.Color(1.0, 0.84, 0.4) }, op: { value: 0.8 } }, vertexShader: "varying vec2 vP; void main(){ vP = position.xz / 1.25; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }", fragmentShader: "uniform vec3 col; uniform float op, time; varying vec2 vP; void main(){ float r = length(vP), w = fract(time * 0.45), rip = smoothstep(0.1, 0.0, abs(r - w * 0.9)) * (1.0 - w); gl_FragColor = vec4(col, op * (0.3 * pow(max(0.0, 1.0 - r), 1.5) + 0.35 * rip)); }", transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, side: THREE.DoubleSide });
     const column = new THREE.Mesh(cg, cmat); column.frustumCulled = false; column.renderOrder = 7; column.visible = false; scene.add(column);
     const S = { path: null, samples: [], n: 0, mode: "full", width: 0.34, target: null, t: 0, lift: 0.07, colorKey: "" };
     function setPath(path, o) {
@@ -104,11 +105,11 @@ const FARMNAV = (() => {
       for (let i = 0; i < S.n; i++) { const q = S.samples[i];
         for (let sd = 0; sd < 2; sd++) { const o2 = (i * 2 + sd), sgn = sd ? 1 : -1, x = q.x + q.nx * hw * sgn, z = q.z + q.nz * hw * sgn; P[o2 * 3] = x; P[o2 * 3 + 1] = heightAt(x, z) + S.lift; P[o2 * 3 + 2] = z; U[o2 * 2] = q.u; U[o2 * 2 + 1] = sd; } }
       geo.attributes.position.needsUpdate = true; geo.attributes.uv.needsUpdate = true; geo.setDrawRange(0, Math.max(0, (S.n - 1) * 6));
-      S.target = last; ring.position.set(last[0], heightAt(last[0], last[1]) + 0.1, last[1]); column.position.set(last[0], heightAt(last[0], last[1]), last[1]);
+      S.target = last; ring.position.set(last[0], heightAt(last[0], last[1]) + 0.1, last[1]); column.position.set(last[0], heightAt(last[0], last[1]) + 0.09, last[1]);
     }
     // per frame: fade by distance to the walker (and the end), animate the flow
     function update(dt, px, pz, mode, op) {
-      S.t += dt; mat.uniforms.time.value = S.t; rmat.uniforms.time.value = S.t; S.mode = mode;
+      S.t += dt; mat.uniforms.time.value = S.t; rmat.uniforms.time.value = cmat.uniforms.time.value = S.t; S.mode = mode;
       const on = S.n > 1 && mode !== "off"; ribbon.visible = on; ring.visible = on && S.target; column.visible = on && mode === "full" && S.target;
       if (!on) return;
       mat.uniforms.op.value = rmat.uniforms.op.value = cmat.uniforms.op.value = (op == null ? 0.8 : op) * (mode === "subtle" ? 0.7 : 1);

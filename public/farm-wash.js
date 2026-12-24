@@ -135,7 +135,7 @@ const FARMWASH = (() => {
   function horseTo(x, z, ry, dt, moving) { const g = W.g, d = Math.hypot(x - g.position.x, z - g.position.z); g.position.x = x; g.position.z = z; if (ry != null) g.rotation.y = ry; g.position.y += (floorY(x, z) - g.position.y) * Math.min(1, dt * 7); if (moving) { W.gait += Math.max(d, 0.55 * dt) / 1.7; PRESENT.animateWalk(g, W.gait % 1, dt, { rest: 1, look: 0 }); } else idle(dt); }
   function idle(dt) {                                                                      // tied up and washed: lower head, soft ears, a shifted hip, a hoof lifted and put down, a flinch when the water first lands
     const g = W.g, u = g.userData, B = u.B; animateHorse(g, 0, 0, 0, 0, 0, 0, dt, null); if (!B) return; const t = clock, rx = W.relax, fl = W.flinch, sk = W.shake;
-    B.neck1.rotation.z += 0.05 + 0.26 * rx - 0.22 * fl; B.neck2.rotation.z += 0.08 * rx; B.head.rotation.z += 0.16 * rx - 0.1 * fl + 0.02 * Math.sin(t * 2.3) * rx; B.head.rotation.y = B.head.rotation.y * (0.5 - 0.25 * rx) - 0.22 * W.aim * (W.sel < 2 ? -0.35 : 1) * Math.max(0, Math.sin(t * 0.31));
+    B.neck1.rotation.z += -0.06 - 0.26 * rx + 0.2 * fl; B.neck2.rotation.z -= 0.08 * rx; B.head.rotation.z += -0.1 * rx + 0.08 * fl + 0.02 * Math.sin(t * 2.3) * rx; B.head.rotation.y = B.head.rotation.y * (0.5 - 0.25 * rx) - 0.22 * W.aim * (W.sel < 2 ? -0.35 : 1) * Math.max(0, Math.sin(t * 0.31));
     if (B.earL) { B.earL.rotation.x += 0.3 * rx; B.earR.rotation.x -= 0.3 * rx; B.earR.rotation.z += 0.25 * W.aim; }
     B.tail1.rotation.x *= 1 + 0.8 * W.aim * (W.sel === 3 ? 1 : 0.4);
     const sw = Math.sin(t * 0.42) * 0.02 + 0.012 * fl; B.body.position.z = sw; B.body.rotation.x = sw * 0.9; u.legs.forEach(l => { l.b[0].rotation.x = sw / 1.2 - B.body.rotation.x; });
@@ -175,7 +175,7 @@ const FARMWASH = (() => {
     if (W.player) { who.y = W.py = W.py == null ? who.y : W.py + (fy - W.py) * Math.min(1, dt * 10); who.speed = W.sp; W.fig.root.visible = true; }
     else { W.py = W.py == null ? fy : W.py + (fy - W.py) * Math.min(1, dt * 10); who.sp = W.sp; const rt = W.fig.root; rt.visible = true; rt.position.set(who.x, W.py, who.z); rt.rotation.y = Math.PI - who.face; FARMPEOPLE.pose(W.fig, dt, W.sp, 0); }
   }
-  function close() { if (!W) return; const w = W; pre(); W = null; const h = wetH.get(w.g); if (h) h.hold = false; R.rope.visible = false; if (R.out) stow(); R.stream.visible = false; const B = w.g.userData.B; if (B) { B.neck1.rotation.x = B.neck2.rotation.x = B.head.rotation.x = 0; B.body.position.z = 0; } w.g.userData.legs.forEach(l => { l.b[0].rotation.x = 0; }); if (w.fig) FARMPEOPLE.act(w.fig, null); for (const n of ["hose", "coat"]) try { SFX.level(n, 0); } catch (e) {} }
+  function close() { if (!W) return; const w = W; pre(); W = null; if (w.S) FARMHANDS.mapOff(w.g); const h = wetH.get(w.g); if (h) h.hold = false; R.rope.visible = false; if (R.out) stow(); R.stream.visible = false; const B = w.g.userData.B; if (B) { B.neck1.rotation.x = B.neck2.rotation.x = B.head.rotation.x = 0; B.body.position.z = 0; } w.g.userData.legs.forEach(l => { l.b[0].rotation.x = 0; }); if (w.fig) FARMPEOPLE.act(w.fig, null); for (const n of ["hose", "coat"]) try { SFX.level(n, 0); } catch (e) {} }
   // stop at once (leaving the farm, skipping the morning): everything back to its place
   function abort() { if (W) close(); if (R) { R.p.n = 0; R.pts.visible = false; R.rope.visible = false; } try { SFX.level("drip", 0); } catch (e) {} }
   // finish: { shake } after a completed wash, { quick } when it is left or handed over. A horse still outside is simply given back; one on its way in is stood up first, then led out
@@ -229,7 +229,7 @@ const FARMWASH = (() => {
     const S = R.stream, w = W; if (w) {
       const flow = w.spray && w.ph === "wash" && w.aim > 0.82; if (flow && !w.on) { w.on = true; w.head = 0; w.tail = 0; } if (!flow && w.on) { w.on = false; }
       const dist = Math.max(0.3, w.tip.distanceTo(w.hit)), v0 = 8.2, tf = dist / v0; if (w.on) w.head = Math.min(1.02, w.head + dt / tf); else if (w.tail < 1) { w.head = Math.min(1.02, w.head + dt / tf); w.tail = Math.min(1, w.tail + dt / tf); }
-      const reach = w.on && w.head >= 1; if (reach && !w.contact && w.moved > 0) w.flinch = Math.max(w.flinch, w.first ? 0.25 : 0.9), w.first = true; w.contact = reach && w.near < 0.55; w.moved = 1;
+      const reach = w.on && w.head >= 1; if (reach && !w.contact && w.moved > 0 && (!w.ray || w.pick.hit)) w.flinch = Math.max(w.flinch, w.first ? 0.25 : 0.9), w.first = true; w.contact = reach && w.near < 0.55; w.moved = 1;
       S.visible = w.on || w.tail < 1; R.uFlow.value += ((w.contact ? 1 : 0) - R.uFlow.value) * Math.min(1, dt * 1.5);
       if (S.visible) {
         const cam = F.cam.position, A = S.geometry.attributes.position.array; _a.subVectors(w.hit, w.tip).multiplyScalar(1 / tf); _a.y -= 0.5 * G * tf; _b.set(-_a.z, 0, _a.x).normalize(); _c.crossVectors(_a, _b).normalize();
@@ -254,8 +254,12 @@ const FARMWASH = (() => {
     const li = clamp((F.sunLight ? F.sunLight.intensity : 1.5) / 2.2, 0.1, 1); R.uL.value.setRGB(0.24 + 0.52 * li, 0.29 + 0.53 * li, 0.36 + 0.5 * li);
     if (W) {
       const w = W, P = w.fig.parts, rt = w.fig.root, who = w.who, mesh = w.g.userData.mesh; if (w.player) { rt.position.set(who.x, who.y, who.z); rt.rotation.y = Math.PI - who.face; }
-      w.g.updateMatrixWorld(true); const PT = paths(mesh)[w.sel];
-      if (w.ph === "wash") { if (w.spray) w.u += dt / 5.2; } sweepPoint(mesh, PT, w.u, _a); _a.y += 0.006 * Math.sin(clock * 11); w.tgt.lerp(_a, Math.min(1, dt * 9)); if (w.rx == null || w.selWas !== w.ph + w.sel) { w.selWas = w.ph + w.sel; let s = 0; const n = PT.length; for (let i = 0; i < n; i++) { skinned(mesh, PT[i], _b); s += _b.x; } w.rx = s / n; } if (w.sel === 4) w.rx = w.tgt.x;
+      w.g.updateMatrixWorld(true); const PT = paths(mesh)[w.sel]; if (w.player && w.ph === "wash" && !w.S) { w.S = FARMHANDS.surface(w.g, region, 5); w.pick = { p: V(), hit: false, bx: 0, by: 0, r: 0 }; FARMHANDS.mapStart(w.S, "wet"); w.wet.forEach((v, i) => { if (v > 0.05) w.S.fill(i, v * 0.86); }); }
+      if (w.S) w.S.follow(); const free = w.S && w.ray && w.ph === "wash";
+      if (free) {                                                                          // aimed by hand: at the coat where the pointer is, or past the horse at the wall or the floor
+        w.S.pick(w.ray.o, w.ray.d, w.pick); if (w.pick.hit) _a.copy(w.pick.p); else { const o = w.ray.o, d = w.ray.d, tw = d.z < -0.05 ? (BAY.z0 + 0.12 - o.z) / d.z : 99, tf = d.y < -0.02 ? (0.12 - o.y) / d.y : 99, t = Math.min(tw, tf, 12); _a.copy(o).addScaledVector(d, t); _a.x = clamp(_a.x, BAY.x0 + 0.1, BAY.x1 - 0.1); _a.y = clamp(_a.y, 0.12, 3); }
+        w.tgt.lerp(_a, Math.min(1, dt * 12));
+      } else { if (w.ph === "wash") { if (w.spray) w.u += dt / 5.2; } sweepPoint(mesh, PT, w.u, _a); _a.y += 0.006 * Math.sin(clock * 11); w.tgt.lerp(_a, Math.min(1, dt * 9)); } if (w.rx == null || w.selWas !== w.ph + w.sel) { w.selWas = w.ph + w.sel; let s = 0; const n = PT.length; for (let i = 0; i < n; i++) { skinned(mesh, PT[i], _b); s += _b.x; } w.rx = s / n; } if (w.sel === 4 || free) w.rx = w.tgt.x;
       const tired = 1 - w.arm, aimW = w.spray && w.ph === "wash" && w.near < 0.9 ? 1 : 0; w.aim += (aimW - w.aim) * Math.min(1, dt * (aimW ? 7 : 5)); if (w.aim < 0.002) w.aim = 0; void tired;
       // the untouched pose is kept, and handed back before the next pose
       const used = [P.torsoG, P.chest, P.neckG, P.headG, P.armR.sh, P.armR.el, P.armR.hand, P.armR.fing, P.armL.sh, P.armL.el, P.armL.hand, P.armL.fing, P.legL.hip, P.legL.knee, P.legL.ankle, P.legR.hip, P.legR.knee, P.legR.ankle]; w.base = used.map(b => [b, b.quaternion.clone()]);
@@ -277,7 +281,8 @@ const FARMWASH = (() => {
       }
       ropeStep(palmR);
       // the coat gets wet where the water lands
-      if (w.contact) { w.wet[w.sel] = Math.min(1, w.wet[w.sel] + dt / 2.0); for (let i = 0; i < 4; i++) if (Math.abs(i - w.sel) === 1 && w.sel < 4) w.wet[i] = Math.max(w.wet[i], Math.min(0.22, w.wet[w.sel] * 0.22)); if (w.sel < 4 && w.sel > 0) w.wet[4] = Math.max(w.wet[4], Math.min(0.4, w.wet[4] + dt * 0.05)); wetH.get(w.g).fresh = true; R.wetT = Math.min(1, R.wetT + dt / 7); R.uC.value.x += (w.tgt.x - R.uC.value.x) * Math.min(1, dt * 0.6); }
+      if (w.contact && w.S && free) { if (w.pick.hit) { w.S.cover(w.pick.bx, w.pick.by, 0.19, 3.1, dt); const P = w.S.prog; for (let i = 0; i < 5; i++) w.wet[i] = Math.max(w.wet[i], P[i]); } wetH.get(w.g).fresh = true; R.wetT = Math.min(1, R.wetT + dt / 7); R.uC.value.x += (w.tgt.x - R.uC.value.x) * Math.min(1, dt * 0.6); }
+      else if (w.contact) { w.wet[w.sel] = Math.min(1, w.wet[w.sel] + dt / 2.0); for (let i = 0; i < 4; i++) if (Math.abs(i - w.sel) === 1 && w.sel < 4) w.wet[i] = Math.max(w.wet[i], Math.min(0.22, w.wet[w.sel] * 0.22)); if (w.sel < 4 && w.sel > 0) w.wet[4] = Math.max(w.wet[4], Math.min(0.4, w.wet[4] + dt * 0.05)); wetH.get(w.g).fresh = true; R.wetT = Math.min(1, R.wetT + dt / 7); R.uC.value.x += (w.tgt.x - R.uC.value.x) * Math.min(1, dt * 0.6); }
     }
     R.wetT = Math.max(0, R.wetT - dt / 150); R.uW.value = R.wetT; R.wet.visible = R.wetT > 0.004;
     if (far < 45) water(dt); else { R.p.n = 0; R.pts.visible = false; R.stream.visible = false; if (W) { W.contact = W.spray && W.ph === "wash"; } }
@@ -298,12 +303,12 @@ const FARMWASH = (() => {
   function cam(dt) {                                                                       // the three-quarter camera: a slow ease from region to region, with a little turn of your own (Z / C)
     if (!W || !W.player) return; const w = W; w.yaw += (w.yawT - w.yaw) * Math.min(1, dt * 4); let p, l, f;
     if (w.ph === "in" || w.ph === "out") { p = [-15.7, 2.05, -19.5]; l = [-11.9, 1.05, -22.3]; f = 62; }
-    else { const k = w.ph === "wash" ? 1 : 0, tx = w.ph === "wash" ? w.rx || -11.9 : -12.3, low = w.sel === 4 && k; l = [mix(-12.0, tx, 0.42), low ? 0.72 : 0.98, -23.75]; p = [mix(-14.25, tx - 2.4, 0.35), low ? 1.5 : 1.92, -20.05]; f = 44; const dx = p[0] - l[0], dz = p[2] - l[2], c = Math.cos(w.yaw), s = Math.sin(w.yaw); p[0] = clamp(l[0] + dx * c + dz * s, -15.4, -9.2); p[2] = Math.max(-21.4, l[2] - dx * s + dz * c); }
+    else { const k = w.ph === "wash" ? 1 : 0, tx = w.ray ? -11.9 : w.ph === "wash" ? w.rx || -11.9 : -12.3, low = w.sel === 4 && k && !w.ray; l = [mix(-12.0, tx, 0.42), k ? 0.8 : 0.98, -23.75]; p = [mix(-14.25, tx - 2.4, 0.35), low ? 1.5 : 1.92, -20.05]; f = 44; const dx = p[0] - l[0], dz = p[2] - l[2], c = Math.cos(w.yaw), s = Math.sin(w.yaw); p[0] = clamp(l[0] + dx * c + dz * s, -15.4, -9.2); p[2] = Math.max(-21.4, l[2] - dx * s + dz * c); }
     F.cineCam.set(p, l, f, 2.6);
   }
   function init(ctx) { F = ctx; } function enter() { build(); } function leave() { abort(); for (const [g] of wetH) { try { horseCoat(g, true); } catch (e) {} } wetH.clear(); if (R) { R.wetT = 0; R.wet.visible = false; } } function dispose() { leave(); unbuild(); F = null; }
   return { init, enter, leave, dispose, start, step, finish, abort, pre, late, frame, cam, BAY, STAND,
-    get busy() { return !!W; }, get player() { return !!W && W.player; }, get phase() { return W ? W.ph : ""; }, get contact() { return !!W && W.contact; }, get state() { return W; }, get rig() { return R; }, get wetHorses() { return wetH; },
+    get busy() { return !!W; }, get player() { return !!W && W.player; }, get phase() { return W ? W.ph : ""; }, get contact() { return !!W && W.contact; }, get state() { return W; }, get rig() { return R; }, get wetHorses() { return wetH; }, aimAt(r) { if (W) W.ray = r; }, coverage() { return W && W.S ? W.S.prog : null; }, fill(i, v) { if (W && W.S) { W.S.fill(i, v); W.wet[i] = Math.max(W.wet[i], v); } },
     spray(v) { if (W) W.spray = !!v; }, region(i) { if (W && W.sel !== i) { W.sel = i; W.u = 0; } }, progress(v) { if (W) W.done = v; }, hurry(v) { if (W) W.hurry = !!v; }, turn(d) { if (W) W.yawT = clamp(W.yawT + d, -0.5, 0.75); } };
 })();
 if (typeof module !== "undefined" && module.exports) module.exports = FARMWASH;

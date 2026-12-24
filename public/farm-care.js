@@ -10,7 +10,7 @@
    how a horse races. Every animation is driven from here; the horse meshes themselves are the same ones the stalls and the races use.
    ===================================================================== */
 const FARMCARE = (() => {
-  let F = null, doors = null, menuEl = null, ropeLine = null, ropeGeo = null, ropeMat = null, doorGeo = null;
+  let F = null, doors = null, menuEl = null, ropeLine = null, rope = null, doorGeo = null;
   const S = { led: null, act: null, menu: null, card: false, tackOn: {}, pending: null };
   const DW = 0.72, LEAF = 1.3, CLAMP = (v, a, b) => Math.max(a, Math.min(b, v));
   const ease = u => u * u * (3 - 2 * u), clamp01 = u => Math.max(0, Math.min(1, u));
@@ -42,8 +42,7 @@ const FARMCARE = (() => {
   function init(ctx) {
     F = ctx; const w = F.world;
     doors = buildDoors(w); F.scene.add(doors.mesh);
-    ropeGeo = new THREE.BufferGeometry(); ropeGeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(8 * 3), 3));
-    ropeMat = new THREE.LineBasicMaterial({ color: 0x9c6b3a }); ropeLine = new THREE.Line(ropeGeo, ropeMat); ropeLine.frustumCulled = false; ropeLine.visible = false; F.scene.add(ropeLine);
+    rope = FARMHANDS.rope(); ropeLine = rope.mesh; F.scene.add(ropeLine);
     buildMenu();
   }
   function buildMenu() {
@@ -58,11 +57,11 @@ const FARMCARE = (() => {
     try { buildBoards(); } catch (e) { console.error(e); }
   }
   function leave() { disposeBoards(); S.led = null; S.act = null; S.menu = null; if (menuEl) menuEl.hidden = true; if (ropeLine) ropeLine.visible = false; }
-  function dispose() { disposeBoards(); if (doors) { F.scene && F.scene.remove(doors.mesh); doors.mesh.dispose(); doors = null; } if (doorGeo) { doorGeo.dispose(); doorGeo = null; } if (ropeGeo) { ropeGeo.dispose(); ropeMat.dispose(); ropeGeo = null; } if (menuEl) { menuEl.remove(); menuEl = null; } F = null; }
+  function dispose() { disposeBoards(); if (doors) { F.scene && F.scene.remove(doors.mesh); doors.mesh.dispose(); doors = null; } if (doorGeo) { doorGeo.dispose(); doorGeo = null; } if (rope) { F.scene.remove(ropeLine); rope.dispose(); rope = ropeLine = null; } if (menuEl) { menuEl.remove(); menuEl = null; } F = null; }
 
   // tack (saddle cloth, saddle, girth): visible while the horse is prepared today
   function tackFor(g) { const hid = g.userData.hid; let on = false; try { const st = hid && hasCare() ? CAREER.care.status(hid) : null; on = !!(st && st.prepared); } catch (e) {} setTack(g, on); }
-  function setTack(g, on) { const t = g.userData.tack; if (t) t.forEach(x => { x.visible = !!on; }); g.userData.tackOn = !!on; }
+  function setTack(g, on) { const t = g.userData.tack; if (t) t.forEach(x => { x.visible = !!on; }); g.userData.tackOn = !!on; if (!on) try { FARMHANDS.reins(g, false); } catch (e) {} }
 
 
   // ---------------------------------------------------------------- Phase 26: a training board on the wall beside each box (one mesh, one atlas texture)
@@ -136,7 +135,7 @@ const FARMCARE = (() => {
       h += `<div style="margin-top:6px;font-size:11.5px;color:#a9b4a9">The bar shows today's value; the figure after the slash is this horse's potential. Care changes composure, recovery and readiness only — it never changes racing.</div>` + btn("Esc", "Close", "");
     } else {
       h += `<div style="margin:5px 0 3px;font-size:12px;color:#c8d2c8">Readiness ${st.readiness}${st.groomed ? " · groomed ✓" : ""}${st.fed ? " · fed ✓" : ""}${st.prepared ? " · tacked up ✓" : ""}</div>`;
-      h += btn(1, "Inspect", "") + btn(2, "Groom", st.groomed ? "✓ today" : "") + btn(3, "Feed", st.fed ? "✓ today" : "") + btn(4, booked ? "Prepare for the " + esc2(bookedName()) : "Tack up (training / racing)", st.prepared ? "✓ ready" : "", booked && !st.prepared) + btn(5, led ? "Put back in the box" : "Lead out of the box", "", booked && st.prepared && !led) + btn(6, "Training plan", CAREER.plans[info.dev.plan].label) + btn("Esc", "Close", "");
+      h += btn(1, "Inspect", "") + btn(2, "Groom", st.groomed ? "✓ today" : "") + btn(3, "Feed", st.fed ? "✓ today" : "") + btn(4, st.prepared ? "Take the tack off" : booked ? "Prepare for the " + esc2(bookedName()) : "Tack up (training / racing)", st.prepared ? "✓ ready" : "", booked && !st.prepared) + btn(5, led ? "Put back in the box" : "Lead out of the box", "", booked && st.prepared && !led) + btn(6, "Training plan", CAREER.plans[info.dev.plan].label) + btn("Esc", "Close", "");
     }
     menuEl.innerHTML = h; menuEl.querySelectorAll("button[data-k]").forEach(b => { b.onclick = () => key(b.dataset.k === "Esc" ? "escape" : b.dataset.k); });
   }
@@ -151,21 +150,23 @@ const FARMCARE = (() => {
     if (k === "1") { S.card = true; start("inspect"); render(); return true; }
     if (k === "2") { start("groom"); return true; }
     if (k === "3") { m.sub = "feed"; render(); return true; }
-    if (k === "4") { start("prepare"); return true; }
+    if (k === "4") { let on = false; try { on = CAREER.care.status(hid).prepared; } catch (e) {} start("prepare", on ? { untack: true } : null); return true; }
     if (k === "5") { if (S.led && S.led.g === m.g) start("putback"); else start("lead"); return true; }
     if (k === "6") { m.sub = "plan"; render(); return true; }
     return false;
   }
 
   // ---------------------------------------------------------------- the actions (timed, with the character and the horse animated)
-  const DUR = { inspect: 2.0, groom: 5.2, feed: 3.8, prepare: 3.6, lead: 3.4, putback: 3.4 };
+  const DUR = { inspect: 2.0, groom: 5.2, feed: 4.6, prepare: 5.2, lead: 3.4, putback: 3.4 };
   function start(kind, o) {
     const m = S.menu; if (!m) return; const i = m.i, g = m.g, hid = g.userData.hid, a = stallAnchor(i), s = F.world.stalls[i];
     S.act = Object.assign({ kind, t: 0, dur: DUR[kind], i, g, hid, done: false, x0: F.P.x, z0: F.P.z, ax: kind === "lead" || kind === "putback" ? s.x + 1.2 : a.x, az: a.z, hx: g.position.x, hz: g.position.z }, o || {});
     if (kind === "inspect") { S.act.dur = 1.6; }
     if (kind === "groom") { const A0 = S.act; A0.loop = true; A0.dur = 1e9; A0.res = null; try { if (!FARMLOOP.begin({ kind: "groom", g, hid, name: nameOf(g), onEnd: r => { A0.res = r; } })) { A0.loop = false; A0.dur = DUR.groom; } } catch (e) { A0.loop = false; A0.dur = DUR.groom; } }
+    // grooming, tacking up and feeding are done by hand (farm-hands.js); an action started without a figure in place falls back to the timed one
+    if (kind === "groom" || kind === "prepare" || kind === "feed") { const led = !!(S.led && S.led.g === g); if (led) S.led.freeze = true; const A0 = S.act; if (FARMHANDS.begin(kind === "prepare" ? "tack" : kind, { g, i, hid, led: false, tier: A0.tier, reverse: A0.untack })) { A0.hands = true; A0.led = led; A0.dur = 1e9; A0.tackAt = null; } }
     menuEl.hidden = kind === "inspect" ? false : true; if (kind !== "inspect") F.setBusy(true);
-    const cam = F.cineCam; if (kind !== "inspect") cam.set([s.x + 3.3, 1.85, -19.3], [s.x + 0.1, 1.4, -22.7], 52);
+    const cam = F.cineCam; if (kind !== "inspect" && !S.act.hands) cam.set([s.x + 3.3, 1.85, -19.3], [s.x + 0.1, 1.4, -22.7], 52);
     const act = kind === "groom" ? "brush" : kind === "feed" ? "feed" : kind === "prepare" ? "tack" : kind === "inspect" ? "inspect" : "pat";
     FARMPEOPLE.act(F.fig, kind === "lead" || kind === "putback" ? null : act);
     if (kind === "lead" || kind === "putback") doorOpen(i, true);
@@ -173,10 +174,11 @@ const FARMCARE = (() => {
     F.fig.root.visible = true;
   }
   function finish(A) {
-    const hid = A.hid, g = A.g; let msg = "", kind = "info";
+    const hid = A.hid, g = A.g; let msg = "", kind = "info"; if (A.led && S.led) S.led.freeze = false;
     try {
       if (A.kind === "groom") { if (A.res === "cancel") msg = "Left the grooming for later"; else { const r = CAREER.care.groom(hid); msg = r.already ? nameOf(g) + " has already been groomed today" : nameOf(g) + " is glossy and relaxed (composure +" + r.gain + ")" + (A.res === "hand" ? " (a stable hand finished it)" : ""); } }
       else if (A.kind === "feed") { const r = CAREER.care.feed(hid, A.tier); if (r.ok) msg = r.already ? nameOf(g) + " has already been fed today" : (A.tier === 1 ? "Quality feed: " : "Fed: ") + nameOf(g) + " (composure +" + r.composure + (r.fitness ? ", fitness +" + r.fitness : "") + ")"; else { msg = r.reason === "cash" ? "Not enough cash for quality feed — the stable's feed is free" : "Couldn't feed " + nameOf(g); kind = "warn"; } }
+      else if (A.kind === "prepare" && A.untack) { CAREER.care.unprepare(hid); setTack(g, false); msg = nameOf(g) + "'s tack is off and back on the stand"; }
       else if (A.kind === "prepare") { CAREER.care.prepare(hid); setTack(g, true); msg = nameOf(g) + " is saddled and ready"; kind = "good"; }
     } catch (e) { console.error(e); }
     if (msg) F.toast(msg, kind, 2.8);
@@ -190,12 +192,12 @@ const FARMCARE = (() => {
   }
 
   // ---------------------------------------------------------------- the horse: standing, working with you, leaving the box, following on the lead
-  const _v = new THREE.Vector3(), _h = new THREE.Vector3();
+  let FRAME = 0.016; const _v = new THREE.Vector3(), _h = new THREE.Vector3();
   function overlay(g, mode, k, dt) {                                                // bones the idle pose leaves alone: head and neck
     const B = g.userData.B; if (!B) return; const t = performance.now() / 1000;
-    if (mode === "groom") { B.neck1.rotation.z += 0.22 * k; B.neck2.rotation.z += 0.1 * k; B.head.rotation.z += 0.12 * k; B.head.rotation.y = 0.4 * k * Math.sin(t * 0.7) - 0.15 * k; }
-    else if (mode === "feed") { const eat = Math.sin(t * 7) * 0.05; B.neck1.rotation.z += 0.62 * k; B.neck2.rotation.z += 0.2 * k; B.head.rotation.z += 0.32 * k + eat * k; }
-    else if (mode === "inspect") { B.neck1.rotation.z -= 0.12 * k; B.head.rotation.y = 0.35 * k; B.head.rotation.z -= 0.05 * k; }
+    if (mode === "groom") { B.neck1.rotation.z -= 0.22 * k; B.neck2.rotation.z -= 0.1 * k; B.head.rotation.z -= 0.08 * k; B.head.rotation.y = 0.4 * k * Math.sin(t * 0.7) - 0.15 * k; }
+    else if (mode === "feed") { const eat = Math.sin(t * 7) * 0.05; B.neck1.rotation.z -= 0.62 * k; B.neck2.rotation.z -= 0.2 * k; B.head.rotation.z += eat * k - 0.1 * k; }
+    else if (mode === "inspect") { B.neck1.rotation.z += 0.08 * k; B.head.rotation.y = 0.35 * k; B.head.rotation.z -= 0.05 * k; }
     else if (mode === "tack") { B.neck1.rotation.z += 0.12 * k; B.head.rotation.y = -0.25 * k; }
   }
   function animateHorses(dt) {
@@ -205,6 +207,8 @@ const FARMCARE = (() => {
       if (L && L.g === g && L.mode !== "stall") continue;                           // the led horse is animated in lead()
       const d = Math.hypot(g.position.x - cam.position.x, g.position.z - cam.position.z); if (d > 38 && !(A && A.g === g)) continue;
       animateHorse(g, 0, 0, 0, 0, 0, 0, dt, null);
+      if (g.userData.tackOn && !(FARMHANDS.on && FARMHANDS.state.g === g)) FARMHANDS.reins(g, true);
+      if (A && A.g === g && A.hands) { if (!FARMHANDS.headPose(g)) overlay(g, "", 0, dt); continue; }
       if (!(A && A.g === g)) { try { FARMIDLE.box(g, dt, F.P); } catch (e) {} }
       if (A && A.g === g) { const k = Math.min(1, A.t / 0.7) * (A.kind === "inspect" ? 1 : 1); overlay(g, A.kind === "groom" ? "groom" : A.kind === "feed" ? "feed" : A.kind === "prepare" ? "tack" : A.kind === "inspect" ? "inspect" : "", k, dt); }
     }
@@ -242,13 +246,12 @@ const FARMCARE = (() => {
   }
   function ropeUpdate(g) {
     if (!ropeLine || !S.led) { if (ropeLine) ropeLine.visible = false; return; }
-    const pa = ropeGeo.attributes.position, hand = F.fig.handPos("R", _v), u = g.userData, nose = u.bit; if (!nose) return; nose.getWorldPosition(_h);
-    for (let i = 0; i < 8; i++) { const t = i / 7, sag = Math.sin(t * Math.PI) * 0.16; pa.setXYZ(i, hand.x + (_h.x - hand.x) * t, hand.y + (_h.y - hand.y) * t - sag, hand.z + (_h.z - hand.z) * t); }
-    pa.needsUpdate = true; ropeLine.visible = true;
+    const hand = F.fig.handPos("R", _v), bit = g.userData.bit; if (!bit) return; bit.getWorldPosition(_h); if (!ropeLine.visible) rope.rest();
+    rope.step(FRAME, hand, _h, F.heightAt(hand.x, hand.z), 1.55);                              // 1.55 m of rope: it hangs in a curve when the horse is close and draws tight when it lags
   }
   // called each frame by the farm
   function frame(dt) {
-    if (!F) return; stepDoors(dt);
+    if (!F) return; FRAME = dt; stepDoors(dt);
     const A = S.act;
     if (A) {
       A.t += dt; const u = clamp01(A.t / A.dur);
@@ -258,6 +261,10 @@ const FARMCARE = (() => {
         else if (A.kind === "putback" && u >= 0.99 && !A.done) { A.done = true; const s = F.world.stalls[A.i]; A.g.position.set(s.x + (A.i % 2 ? 0.1 : -0.1), 0.15, s.z + 0.55); A.g.rotation.y = -Math.PI / 2 + (A.i % 2 ? 0.1 : -0.08); S.led = null; if (ropeLine) ropeLine.visible = false; finish(A); }
         if (A.kind === "lead" || A.kind === "putback") { FARMPEOPLE.pose(F.fig, dt, 0, 0); }
         return;
+      }
+      if (A.hands) {
+        const st = FARMHANDS.frame(dt); if (A.res) { if (A.res === "hand" || A.res === "cancel" || A.res === "done") FARMHANDS.close(); A.res0 = A.res; }
+        const H = FARMHANDS.state; if (H && H.done) FARMHANDS.close(); if (st === "gone" || st === "none") { A.done = true; finish(A); } if (S.led && !S.led.freeze) lead(dt); return;
       }
       // standing care: the character walks to the spot in front of the horse, then works
       const k = Math.min(1, dt * 6); F.P.x += (A.ax - F.P.x) * k; F.P.z += (A.az - F.P.z) * k; F.P.face = 0;

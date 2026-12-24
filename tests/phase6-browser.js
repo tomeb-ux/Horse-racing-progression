@@ -57,7 +57,7 @@ let pass = 0, fail = 0; const ok = (c, m) => { if (c) { pass++; console.log(' �
 
   // =========================================================== 2. horse care
   console.log('\n— horses: approach, inspect, groom, feed, tack up, lead out');
-  s = await ev(() => FARMCARE.points().map(p => p.i + ':' + p.id)); ok(s.join() === '0:stall,1:stall,2:stall', 'each of the three horses has an interaction point at its box (vacant boxes have none)');
+  s = await ev(() => FARMCARE.points().filter(p => p.id === 'stall').map(p => p.i + ':' + p.id)); ok(s.join() === '0:stall,1:stall,2:stall', 'each of the three horses has an interaction point at its box (vacant boxes have none)');
   await toStall(1); s = await I(); ok(s.near === 'stall' && /Copper Coast/.test(s.prompt), `walking up to a box shows the prompt "${s.prompt}"`);
   await key('e', 0.05, 3); s = await ev(() => ({ open: FARMCARE.menuOpen, html: document.getElementById('farmCare').innerText, cam: FARM.info().cam, fig: FARM.info().figure }));
   ok(s.open && /Copper Coast/.test(s.html) && /Inspect/.test(s.html) && /Groom/.test(s.html) && /Feed/.test(s.html) && /Lead out/.test(s.html) && s.fig, 'E opens the care menu for that horse (Inspect · Groom · Feed · Prepare · Lead out) with the character and horse in view');

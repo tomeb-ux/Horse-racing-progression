@@ -85,7 +85,7 @@ const FARMAMBIENT = (() => {
   const i2 = (x, z) => x > 0 === z > 0;
   function dogHome() { const c = L().court; return { x: (c.x0 + c.x1) / 2 + 6, z: c.z0 + 6 }; }
   function stepDog(dt) {
-    const d = dog; if (!d) return; const cam = F.cam, dd = Math.hypot(d.x - cam.position.x, d.z - cam.position.z); d.grp.visible = dd < 55 && F.place() === "out"; if (!d.grp.visible) return;
+    const d = dog; if (!d) return; const cam = F.cam, dd = Math.hypot(d.x - cam.position.x, d.z - cam.position.z); d.grp.visible = !FARMHANDS.on && !FARMWASH.player && dd < 55 && F.place() === "out"; if (!d.grp.visible) return;
     d.t -= dt; d.cool = Math.max(0, d.cool - dt); const dp = Math.hypot(F.P.x - d.x, F.P.z - d.z);
     let want = null, speed = 0;
     if (d.patT > 0) { d.patT -= dt; d.wag = 1; want = null; }

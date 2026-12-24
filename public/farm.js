@@ -50,7 +50,7 @@ const FARM = (() => {
     applyAtmosphere(true);
     fig = FARMPEOPLE.make(appearance()); fig.root.visible = false; fscene.add(fig.root); fig.root.traverse(o => { if (o.isMesh) { o.castShadow = true; } });
     buildHud();
-    FARMCARE.init(ctx); FARMTASKS.init(ctx); FARMAMBIENT.init(ctx); FARMLOOP.init(ctx); FARMACTORS.init(ctx); FARMDAY.init(ctx); FARMTRAIN.init(ctx); FARMLIFE.init(ctx); FARMWASH.init(ctx); guide = FARMNAV.guide(fscene, world.heightAt);
+    FARMCARE.init(ctx); FARMTASKS.init(ctx); FARMAMBIENT.init(ctx); FARMHANDS.init(ctx); FARMLOOP.init(ctx); FARMACTORS.init(ctx); FARMDAY.init(ctx); FARMTRAIN.init(ctx); FARMLIFE.init(ctx); FARMWASH.init(ctx); guide = FARMNAV.guide(fscene, world.heightAt);
   }
   function ensureHouse() {
     if (iworld) return;
@@ -163,13 +163,14 @@ const FARM = (() => {
   function onKeyUp(e) { if (!active) return; const k = e.key.toLowerCase(); fk[k] = false; if (FARMLOOP.active) { FARMLOOP.keyup(e); return; } if (FARMTRAIN.on) FARMTRAIN.key(k, false, e); if (!(e.ctrlKey || e.metaKey) && !(e.target && /^(input|textarea|select)$/i.test(e.target.tagName))) e.stopImmediatePropagation(); }
   function onBlur() { for (const k in fk) fk[k] = false; dragging = null; try { FARMLOOP.blur(); } catch (e) {} }
   function look(dx, dy, k) { const s = (settings.lookSens || 1) * k; CAM.yaw += dx * s; CAM.pitch = clampN(CAM.pitch - dy * s, person === 1 ? -1.35 : -1.1, person === 1 ? 1.35 : 0.5); VIEW.on = false; }
-  function onPointerDown(e) { if (!active || e.button !== 0 || blocked()) return; dragging = { x: e.clientX, y: e.clientY, moved: 0 }; }
+  function onPointerDown(e) { if (active && FARMLOOP.active) { FARMLOOP.pointer("down", e); return; } if (!active || e.button !== 0 || blocked()) return; dragging = { x: e.clientX, y: e.clientY, moved: 0 }; }
   function onPointerMove(e) {
+    if (active && FARMLOOP.active) { FARMLOOP.pointer("move", e); return; }
     if (!active || blocked()) return;
     if (document.pointerLockElement === renderer.domElement) { look(e.movementX || 0, e.movementY || 0, 0.0028); return; }
     if (dragging) { const dx = e.clientX - dragging.x, dy = e.clientY - dragging.y; dragging.x = e.clientX; dragging.y = e.clientY; dragging.moved += Math.abs(dx) + Math.abs(dy); look(dx, dy, 0.0055); }
   }
-  function onPointerUp() { if (dragging && dragging.moved < 4 && active && !blocked() && settings.lockMouse !== false) tryLock(); dragging = null; }
+  function onPointerUp(e) { if (active && FARMLOOP.active) { FARMLOOP.pointer("up", e); return; } if (dragging && dragging.moved < 4 && active && !blocked() && settings.lockMouse !== false) tryLock(); dragging = null; }
   function onWheel(e) { if (!active || blocked() || person === 1 || place === "in" && false) return; CAM.dist = clampN(CAM.dist + Math.sign(e.deltaY) * 0.5, 2.4, 9); }
   function onLockChange() {
     const locked = document.pointerLockElement === renderer.domElement;
@@ -181,7 +182,7 @@ const FARM = (() => {
   function onResize() { if (fcam) { fcam.aspect = innerWidth / innerHeight; fcam.updateProjectionMatrix(); } }
   function bind() {
     const c = renderer.domElement;
-    listeners = [[window, "keydown", onKeyDown, true], [window, "keyup", onKeyUp, true], [window, "blur", onBlur], [c, "pointerdown", onPointerDown], [window, "pointermove", onPointerMove], [window, "pointerup", onPointerUp], [window, "resize", onResize], [c, "wheel", onWheel], [document, "pointerlockchange", onLockChange]];
+    listeners = [[window, "keydown", onKeyDown, true], [window, "keyup", onKeyUp, true], [window, "blur", onBlur], [c, "pointerdown", onPointerDown], [window, "pointermove", onPointerMove], [window, "pointerup", onPointerUp], [window, "resize", onResize], [c, "wheel", onWheel], [c, "contextmenu", e => { if (FARMLOOP.active) e.preventDefault(); }], [document, "pointerlockchange", onLockChange]];
     for (const [t2, ev, fn, cap] of listeners) t2.addEventListener(ev, fn, !!cap);
   }
   function unbind() { for (const [t2, ev, fn, cap] of listeners) t2.removeEventListener(ev, fn, !!cap); listeners = []; for (const k in fk) delete fk[k]; dragging = null; unlock(); }
@@ -208,7 +209,7 @@ const FARM = (() => {
     endTrip: () => { trip = null; if (hud) hud.querySelector("#farmInfo").style.visibility = ""; }, setPlace: v => { place = v; }, objective: () => objective(), heightAt: (x, z) => world.heightAt(x, z),
     keys: fk, resolve: (q, r, o) => resolve(q, r, o), toast: (m, k, d) => { try { toast(m, k, d); } catch (e) {} }, setBusy: v => { busy = !!v; if (v) { for (const k in fk) if (!(FARMDRIVE.on)) fk[k] = false; prompt.hidden = true; near = null; } }, faceCam: yaw => { CAM.yaw = yaw; camReady = false; },
     cineCam: { set(pos, look, fov, k) { CINE.tp.set(pos[0], pos[1], pos[2]); CINE.tl.set(look[0], look[1], look[2]); CINE.fov = fov || 56; CINE.k = k || 6; CINE.on = true; if (!CINE.init) { CINE.init = true; CINE.cp.copy(fcam.position); const d = new THREE.Vector3(); fcam.getWorldDirection(d); CINE.cl.copy(fcam.position).addScaledVector(d, 10); } }, clear() { CINE.on = false; CINE.init = false; camReady = false; } },
-    blockedAt: (x, y, z) => blockedAt(x, y, z), blocked: () => blocked(), uiHidden: () => !!(panel || trip || FARMDRIVE.on || FARMTRAIN.on || FARMTRAIN.menuOpen || FARMCARE.menuOpen || FARMLOOP.active || trans || paused), endDay: () => { if (FARMCARE.led) { FARMCARE.release(); FARMDAY.changed(); } return restDay(); }, openPanel: (n, a) => openPanel(n, a), applyAtmosphere: f => applyAtmosphere(f), updateWx: () => updateWx(), resolveFn: null, place: () => place, quickGo: () => { if (place === "in") exitHouse(() => FARMDAY.quickLeave()); else FARMDAY.quickLeave(); }, refreshObjective: () => { try { FARMDAY.changedQuiet(); } catch (e) {} objective(); }, hideFig: v => { hideFigure = !!v; if (v && fig) fig.root.visible = false; }, depart: b => depart(b), quickTrip: b => startTrip(b), get settings() { return settings; },
+    blockedAt: (x, y, z) => blockedAt(x, y, z), blocked: () => blocked(), uiHidden: () => !!(panel || trip || FARMDRIVE.on || FARMTRAIN.on || FARMTRAIN.menuOpen || FARMCARE.menuOpen || FARMLOOP.active || trans || paused), endDay: () => { if (FARMCARE.led) { FARMCARE.release(); FARMDAY.changed(); } return restDay(); }, dayJump: m => dayJump(m), openPanel: (n, a) => openPanel(n, a), applyAtmosphere: f => applyAtmosphere(f), updateWx: () => updateWx(), resolveFn: null, place: () => place, quickGo: () => { if (place === "in") exitHouse(() => FARMDAY.quickLeave()); else FARMDAY.quickLeave(); }, refreshObjective: () => { try { FARMDAY.changedQuiet(); } catch (e) {} objective(); }, hideFig: v => { hideFigure = !!v; if (v && fig) fig.root.visible = false; }, depart: b => depart(b), quickTrip: b => startTrip(b), get settings() { return settings; },
   };
   let openArg = null;
   function openPanel(name, arg) {
@@ -308,6 +309,8 @@ const FARM = (() => {
     startTrans(1.1, () => { refreshBoard(); if (fadeEl) fadeEl.style.opacity = "1"; }, () => { try { toast("A good night's rest — it is now " + CAREER.care.today + (bl.length ? " · weekly bill −$" + paid.toLocaleString() + (spon ? ", sponsor +$" + spon.toLocaleString() : "") + (owed ? " ($" + owed.toLocaleString() + " owed to the club)" : "") : ""), "good", 4); } catch (e) {} objective(); });
     return true;
   }
+  // several days at once (the daily panel's "move on to race day"): the calendar has already been played day by day; this is the fade and the summary
+  function dayJump(msg) { startTrans(1.1, () => { refreshBoard(); if (fadeEl) fadeEl.style.opacity = "1"; for (const g of horses) try { FARMCARE.tackFor(g); } catch (e) {} }, () => { try { toast(msg, "good", 6); FARMDAY.changed(); } catch (e) {} objective(); }); }
   function enterHouse() {
     if (FARMCARE.led) { const g = FARMCARE.ledMesh(); FARMCARE.release(); try { toast("The horse was put back in its box before you went inside", "info", 2.6); } catch (e) {} FARMDAY.changed(); }
     ensureHouse();
@@ -445,8 +448,8 @@ const FARM = (() => {
     let want = null, key = "";
     if (mode !== "off" && place === "out") {
       if (driving) { want = FARMDRIVE.route(); key = "drive"; }
-      else { let tg = FARMDAY.target(); const bk = tg && CAREER.data && CAREER.data.booking, nt = FARMTASKS.list && FARMTASKS.list.next; if (bk && bk.day - CAREER.data.day > 1 && (FARMDAY.objective().step | 0) <= 1 && nt && nt.kind !== "rest" && !nt.optional && FARMTASKS.target()) tg = null;          // days to go: the line follows today's work
-        if (tg) { want = tg; key = FARMDAY.stage() + ":" + Math.round(tg.x) + ":" + Math.round(tg.z); } else { tg = FARMTASKS.target(); if (tg) { want = tg; key = "task:" + (FARMTASKS.list && FARMTASKS.list.next ? FARMTASKS.list.next.id : "") + ":" + Math.round(tg.x) + ":" + Math.round(tg.z); } } }
+      else { let tg = FARMDAY.target(); const bk = tg && CAREER.data && CAREER.data.booking, nt = FARMTASKS.current(); if (FARMTASKS.picked && FARMTASKS.target() && (FARMDAY.objective().step | 0) <= 3) tg = null; else if (bk && bk.day - CAREER.data.day > 1 && (FARMDAY.objective().step | 0) <= 1 && nt && nt.kind !== "rest" && !nt.optional && FARMTASKS.target()) tg = null;          // days to go: the line follows today's work
+        if (tg) { want = tg; key = FARMDAY.stage() + ":" + Math.round(tg.x) + ":" + Math.round(tg.z); } else { tg = FARMTASKS.target(); if (tg) { want = tg; key = "task:" + (FARMTASKS.current() ? FARMTASKS.current().id : "") + ":" + Math.round(tg.x) + ":" + Math.round(tg.z); } } }
     }
     if (!want) { if (guideKey) { guide.setPath(null); guideKey = ""; } guide.update(dt, px, pz, "off"); return; }
     guideT -= dt; const strayed = guideFrom && !driving && Math.hypot(px - guideFrom[0], pz - guideFrom[1]) > 3.2;
@@ -486,12 +489,12 @@ const FARM = (() => {
       } else if (person === 1) P.face = CAM.yaw;
     } else { P.speed += (0 - P.speed) * Math.min(1, dt * 9); P.moving = false; }
     if (!FARMWASH.player) collide(); const gy = place === "in" ? 0 : world.heightAt(P.x, P.z); P.y += (gy - P.y) * Math.min(1, dt * 14); if (Math.abs(gy - P.y) > 1) P.y = gy;
-    if (!paused) { FARMWASH.pre(); FARMWASH.frame(dt); FARMCARE.frame(dt); FARMLOOP.frame(dt); FARMDAY.frame(dt); FARMLIFE.frame(dt); try { FARMACTORS.frame(dt); } catch (e) { console.error(e); } try { FARMAMBIENT.frame(dt); } catch (e) { console.error(e); } try { FARMTASKS.frame(dt); } catch (e) { console.error(e); } }
+    if (!paused) { FARMWASH.pre(); FARMHANDS.pre(); FARMWASH.frame(dt); FARMCARE.frame(dt); FARMLOOP.frame(dt); FARMDAY.frame(dt); FARMLIFE.frame(dt); try { FARMACTORS.frame(dt); } catch (e) { console.error(e); } try { FARMAMBIENT.frame(dt); } catch (e) { console.error(e); } try { FARMTASKS.frame(dt); } catch (e) { console.error(e); } }
     { let df = P.face - lastFace; df = Math.atan2(Math.sin(df), Math.cos(df)); lastFace = P.face; turnRate += (df / Math.max(dt, 1e-3) - turnRate) * Math.min(1, dt * 10); }
     const wantAct = FARMCARE.led && !busy ? "lead" : null; if (!busy && (fig.action ? fig.action.name : null) !== wantAct && !FARMCARE.busy) FARMPEOPLE.act(fig, wantAct);
     if (!FARMCARE.busy && !FARMDAY.active) FARMPEOPLE.pose(fig, dt, P.speed, turnRate);
     fig.root.visible = !hideFigure && (CINE.on || (!VIEW.on && person === 3 && !(CAM.cur < 1.0 && camReady))); fig.root.position.set(P.x, P.y, P.z); fig.root.rotation.y = Math.PI - P.face;
-    if (!paused && place === "out") { try { FARMWASH.late(dt); } catch (e) { console.error(e); } }
+    if (!paused && place === "out") { try { FARMHANDS.late(dt); FARMWASH.late(dt); } catch (e) { console.error(e); } }
     if (cross) cross.hidden = !(person === 1 && !frozen && !VIEW.on);
     if (panel === "wardrobe" && place === "in") {                      // the wardrobe: the camera swings round to show the character
       const fx = Math.sin(P.face), fz = -Math.cos(P.face), cx = P.x - fx * 2.5 + fz * 0.7, cz = P.z - fz * 2.5 - fx * 0.7, k = Math.min(1, dt * 5);
@@ -543,7 +546,7 @@ const FARM = (() => {
     }
     resetRig(); stand(); FARMCARE.enter(); FARMLIFE.enter(); try { FARMACTORS.enter(); } catch (e) { console.error(e); } try { FARMAMBIENT.enter(); } catch (e) { console.error(e); } try { FARMTASKS.enter(); } catch (e) { console.error(e); } FARMDAY.enter(); FARMTRAIN.enter(); busy = false; hideFigure = false; CINE.on = CINE.init = false; guideKey = ""; lastStage = ""; departT = 0; departB = null; bind(); sunFollow(P.x, P.z); objective(); hintEl.hidden = false; camReady = false; placeCamera(0.1);
   }
-  function leave() { try { FARMLOOP.end("cancel"); FARMTASKS.leave(); FARMAMBIENT.leave(); FARMACTORS.leave(); FARMLIFE.leave(); FARMTRAIN.leave(); FARMDAY.leave(); FARMCARE.leave(); FARMDRIVE.stop(true); } catch (e) { console.error(e); } busy = false; hideFigure = false; CINE.on = false; if (guide) { guide.setPath(null); guideKey = ""; } active = false; unbind(); unstand(); if (prompt) prompt.hidden = true; if (pauseEl) pauseEl.hidden = true; if (panelEl) { panelEl.hidden = true; panelEl.innerHTML = ""; } if (fadeEl) fadeEl.style.opacity = "0"; paused = false; panel = null; trans = null; if (trip) { try { FARMTRIP.abort(); } catch (e) {} } trip = null; near = null; if (fig) fig.root.visible = false; try { renderer.toneMappingExposure = GFX.atmo ? GFX.atmo.expo : 0.82; } catch (e) {} }
+  function leave() { try { FARMLOOP.end("cancel"); FARMHANDS.end(); FARMTASKS.leave(); FARMAMBIENT.leave(); FARMACTORS.leave(); FARMLIFE.leave(); FARMTRAIN.leave(); FARMDAY.leave(); FARMCARE.leave(); FARMDRIVE.stop(true); } catch (e) { console.error(e); } busy = false; hideFigure = false; CINE.on = false; if (guide) { guide.setPath(null); guideKey = ""; } active = false; unbind(); unstand(); if (prompt) prompt.hidden = true; if (pauseEl) pauseEl.hidden = true; if (panelEl) { panelEl.hidden = true; panelEl.innerHTML = ""; } if (fadeEl) fadeEl.style.opacity = "0"; paused = false; panel = null; trans = null; if (trip) { try { FARMTRIP.abort(); } catch (e) {} } trip = null; near = null; if (fig) fig.root.visible = false; try { renderer.toneMappingExposure = GFX.atmo ? GFX.atmo.expo : 0.82; } catch (e) {} }
   // where you appear next time: the hardstand by the float, after a race
   function arrive(where) { resume = null; P.arrive = where === "hardstand" ? [31.5, 10.5, Math.PI / 2] : null; P.arriveHome = where === "hardstand"; }
   function resetRig() { const g = world && world.structures && world.structures.rig; if (g) { g.position.set(FARMWORLD.L.float.x, 0, FARMWORLD.L.float.z); g.rotation.set(0, 0, 0); if (g.userData.ramp) g.userData.ramp.rotation.z = 0.296; } }
@@ -580,7 +583,7 @@ const FARM = (() => {
     if (!built) return true;
     stopShowcase(); active = false; try { FARMCARE.leave(); } catch (e) {} unstand();
     if (farmRain) { try { farmRain.geometry.dispose(); farmRain.material.dispose(); } catch (e) {} farmRain = null; } farmP = null; farmDay = -1;
-    if (guide) { guide.dispose(); guide = null; } try { WEATHERFX.farmDispose(); FARMTASKS.dispose(); FARMAMBIENT.dispose(); FARMLOOP.dispose(); FARMWASH.dispose(); FARMACTORS.dispose(); FARMLIFE.dispose(); FARMCARE.dispose(); FARMTRAIN.dispose(); } catch (e) {}
+    if (guide) { guide.dispose(); guide = null; } try { WEATHERFX.farmDispose(); FARMTASKS.dispose(); FARMAMBIENT.dispose(); FARMLOOP.dispose(); FARMHANDS.dispose(); FARMWASH.dispose(); FARMACTORS.dispose(); FARMLIFE.dispose(); FARMCARE.dispose(); FARMTRAIN.dispose(); } catch (e) {}
     if (iworld) { iworld.dispose(); iworld = null; iscene = null; }
     world.dispose(); for (const g of own.geo) g.dispose(); for (const m of own.mat) m.dispose(); own.geo = []; own.mat = [];
     if (fig) { FARMPEOPLE.dispose(fig); fig = null; }

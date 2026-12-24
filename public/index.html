@@ -1897,7 +1897,8 @@ function jockeyGeos() {
    variation; mane and tail hair moves with the wind of the gallop. */
 const HORSE_U = { uTime: { value: 0 }, uHairWind: { value: 0.4 } };
 // per-horse coat state (a horse only gets its own material when it is actually wet, sweating or blowing: see horseCoat)
-const COAT_DRY = () => ({ uWetA: { value: new THREE.Vector4(0, 0, 0, 0) }, uWetL: { value: 0 }, uSweat: { value: 0 }, uBreath: { value: 0.35 }, uBrPh: { value: 0 } });
+const COAT_NOMAP = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1, THREE.RGBAFormat); COAT_NOMAP.needsUpdate = true;
+const COAT_DRY = () => ({ uWetA: { value: new THREE.Vector4(0, 0, 0, 0) }, uWetL: { value: 0 }, uSweat: { value: 0 }, uBreath: { value: 0.35 }, uBrPh: { value: 0 }, uCoatMap: { value: COAT_NOMAP }, uMapOn: { value: new THREE.Vector2(0, 0) } });
 const COAT_U0 = COAT_DRY();
 const HORSE_MAT = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.54, metalness: 0.0, skinning: true, clearcoat: 0.14, clearcoatRoughness: 0.48 });
 try { HORSE_MAT.sheen = new THREE.Color(0.10, 0.095, 0.085); } catch (e) {}
@@ -1910,7 +1911,7 @@ const coatShader = own => sh => {
         transformed += objectNormal * rib * uBreath * 0.013 * sin(uBrPh); }
       if (hair > 0.5) { float w = uHairWind; transformed.z += (sin(uTime * 11.0 + position.y * 22.0 + position.x * 9.0) * 0.010 + sin(uTime * 17.0 + position.x * 31.0) * 0.004) * w; transformed.y += sin(uTime * 9.0 + position.x * 17.0) * 0.004 * w; }`);
   sh.fragmentShader = sh.fragmentShader.replace("#include <common>", `#include <common>
-      varying vec3 vBindP; varying float vHair; uniform vec4 uWetA; uniform float uWetL, uSweat, uTime;
+      varying vec3 vBindP; varying float vHair; uniform vec4 uWetA; uniform float uWetL, uSweat, uTime; uniform sampler2D uCoatMap; uniform vec2 uMapOn;   // the map: what the hose has really wetted, or the dust the brush has not yet reached
       float ffH(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.yzx + 33.33); return fract((p.x + p.y) * p.z); }   // sine-free hash: stable on every GPU
       float ffN3(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
         return mix(mix(mix(ffH(i), ffH(i + vec3(1, 0, 0)), f.x), mix(ffH(i + vec3(0, 1, 0)), ffH(i + vec3(1, 1, 0)), f.x), f.y), mix(mix(ffH(i + vec3(0, 0, 1)), ffH(i + vec3(1, 0, 1)), f.x), mix(ffH(i + vec3(0, 1, 1)), ffH(i + vec3(1, 1, 1)), f.x), f.y), f.z); }
@@ -1924,7 +1925,9 @@ const coatShader = own => sh => {
       float ffDap = ffN3(vBindP * vec3(13.0, 13.0, 13.0));                                        // faint dapples of a fit horse
       diffuseColor.rgb *= mix(0.88 + 0.17 * ffTone + 0.07 * ffDap, 0.82 + 0.3 * ffN3(vBindP * vec3(6.0, 40.0, 40.0)), vHair);
       float ffW = 0.0, ffRun = 0.0;
-      if (uWetA.x + uWetA.y + uWetA.z + uWetA.w + uWetL > 0.004) { ffW = ffWet(vBindP);
+      vec2 ffM = vec2(0.0); if (uMapOn.x + uMapOn.y > 0.0) { vec2 mu = vec2((vBindP.x + 1.4) / 3.2, vBindP.y / 2.4) + (vec2(ffN3(vBindP * 24.0), ffN3(vBindP * 24.0 + 7.0)) - 0.5) * 0.02; ffM = texture2D(uCoatMap, mu).rg * uMapOn; }
+      if (ffM.y > 0.004) { float du = ffM.y * (1.0 - 0.7 * vHair) * (0.55 + 0.6 * ffTone); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.30, 0.235, 0.165) * (0.75 + 0.5 * ffN3(vBindP * vec3(30.0, 9.0, 30.0))), 0.42 * du); }
+      if (uWetA.x + uWetA.y + uWetA.z + uWetA.w + uWetL + uMapOn.x > 0.004) { ffW = uMapOn.x > 0.5 ? max(smoothstep(0.02, 0.75, ffM.x), 0.0) : ffWet(vBindP);
         float st = ffN3(vec3(vBindP.x * 26.0, vBindP.y * 2.2 + uTime * 0.55, vBindP.z * 26.0)); ffRun = ffW * smoothstep(0.6, 0.8, st);        // water trailing down through the hair
         diffuseColor.rgb *= 1.0 - ffW * (0.47 + 0.10 * ffN3(vBindP * vec3(60.0, 14.0, 60.0))) + 0.05 * ffRun; }
       if (uSweat > 0.004) { float x = vBindP.x, y = vBindP.y;                                     // sweat shows first on the neck, behind the elbow, on the flanks and between the quarters
@@ -1932,7 +1935,7 @@ const coatShader = own => sh => {
         sw = clamp(sw, 0.0, 1.0) * uSweat * (0.55 + 0.75 * ffTone); diffuseColor.rgb *= 1.0 - 0.36 * sw; ffW = max(ffW, 0.6 * sw); }`)
     .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
       roughnessFactor = clamp(roughnessFactor * (0.9 + 0.2 * ffTone) + 0.2 * vHair, 0.0, 1.0);
-      roughnessFactor = mix(roughnessFactor, 0.30 + 0.12 * ffTone - 0.10 * ffRun, ffW);`)
+      roughnessFactor = mix(roughnessFactor, 0.30 + 0.12 * ffTone - 0.10 * ffRun, ffW); roughnessFactor = mix(roughnessFactor, 0.85, 0.6 * ffM.y);`)
     .replace("#include <clearcoat_normal_fragment_maps>", `#include <clearcoat_normal_fragment_maps>
       if (ffW > 0.01) { float hw = ffN3(vBindP * vec3(70.0, 16.0, 70.0)); vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), R1 = cross(sy, normal), R2 = cross(normal, sx); float det = dot(sx, R1);   // wet hair lies in small locks
         float fd = clamp(1.0 - 1.2 * length(fwidth(vBindP * 40.0)), 0.0, 1.0); vec3 gr = sign(det) * (dFdx(hw) * R1 + dFdy(hw) * R2) * 0.006 * ffW * fd; normal = normalize(abs(det) * normal - gr); }`);
@@ -4780,6 +4783,7 @@ else boot();
 <script src="farm-idle.js"></script>
 <script src="farm-ambient.js"></script>
 <script src="farm-tasks.js"></script>
+<script src="farm-hands.js"></script>
 <script src="farm-loop.js"></script>
 <script src="farm-wash.js"></script>
 <script src="farm-work.js"></script>
