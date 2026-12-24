@@ -51,3 +51,28 @@ Old careers load as they are. Difficulty, race speeds, cameras, effort controls 
 - Choose who looks after each horse: you, shared, or the staff.
 - More training plans (temperament, light recovery work, the target race) and work in company.
 - Compare your horses for a race: ability, distance, going and fitness.
+
+## Testing completed
+
+All of this ran in an automated browser (Chromium, software rendering) or in plain Node, not by hand on a real computer.
+
+- **Whole-game scenarios:** 33 of 33 checks pass: quick races, an ordinary farm day, a full race day there and back, four career races in a row, a major race from target to qualification, win and records, three horses on different plans, and an old save loaded, played, saved and reloaded.
+- **Rules and balance:** all 41 non-browser suites pass (difficulty, field and pack behaviour, starts, incidents, economy, season, progression, stable, ambitions).
+- **Riding before and after:** the same 141 rides on the old and new versions. Average finishing time moved by less than 0.04 s; a good rider on Medium won 38 % before and 36 % after, a learner 21 % and 19 %, which is within chance for this sample.
+- **Browser suites:** every offline suite except the voice one was run. Four checks still fail, and none is new: three expect multiplayer to be hidden (it is on the menu in the original too), and one expects more commentary lines than a speeded-up test race produces (6 in the original, 10 now). After the last small fixes only the most affected suites were run again.
+- **Old save:** a career made in the original file opens in the finished file with the same cash, day, horses, ratings and booking. The finished file runs offline.
+- **Screens:** the main farm, career, race and results screens were looked at in 1280 × 720.
+
+Found and fixed during this testing:
+- After racing a horse you could enter a later championship round, but the start was then refused because the horse "has already raced today".
+- A horse could be booked for a second race on a day it had already raced.
+- The build-up notice covered part of the farm's top-left panel on small laptops.
+- Country courses drew about a third more objects than they needed to.
+
+## Remaining limitations
+
+- **Heavier graphics.** At the busiest moment of a 16-horse race on Medium, Flemington now draws about 3.1 million triangles (2.0 million before) and the standard oval 1.5 million (0.8 million before). Low brings Flemington down to about 1.5 million. The real frame rate on a laptop has not been measured.
+- **Sounds have not been listened to**, only checked to load and play at the right moment.
+- **Stable cleaning was not built** as an activity.
+- **The crowd and staff are simple figures** and look plain close up.
+- **Multiplayer code was left alone and not tested** between two players in this update.

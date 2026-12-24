@@ -38,7 +38,7 @@ const MAJOR = (() => {
   // ---------------------------------------------------------------- the farm
   let F = null, S = null, card = null, hideT = 0, chk = 0, seen = "", home = null;
   function show(kick, title, body, gold) {
-    if (!F) return; if (!card) { card = document.createElement("div"); card.id = "farmBig"; card.style.cssText = "position:absolute;left:calc((100vw - 330px) / 2);top:108px;transform:translateX(-50%);width:max-content;max-width:min(520px,calc(100vw - 370px));pointer-events:none;text-align:center;padding:14px 22px 15px;border-radius:12px;background:rgba(14,24,20,.9);color:#f3f1ea;box-shadow:0 14px 40px rgba(0,0,0,.35);transition:opacity .5s;font:500 13.5px/1.45 var(--font-b,system-ui)"; F.hud.appendChild(card); }
+    if (!F) return; if (!card) { card = document.createElement("div"); card.id = "farmBig"; card.style.cssText = "position:absolute;left:calc((100vw - 330px) / 2);top:clamp(108px,calc(108px + (1500px - 100vw)),150px);transform:translateX(-50%);width:max-content;max-width:min(520px,calc(100vw - 370px));pointer-events:none;text-align:center;padding:14px 22px 15px;border-radius:12px;background:rgba(14,24,20,.9);color:#f3f1ea;box-shadow:0 14px 40px rgba(0,0,0,.35);transition:opacity .5s;font:500 13.5px/1.45 var(--font-b,system-ui)"; F.hud.appendChild(card); }
     card.style.borderTop = `3px solid ${gold ? "#e8c35a" : "#9fd6ae"}`; card.innerHTML = `<div style="font-size:11px;letter-spacing:.2em;font-weight:800;color:${gold ? "#e8c35a" : "#9fd6ae"}">${esc(kick)}</div><div style="font:900 23px/1.15 var(--font-d,system-ui);margin:4px 0 5px">${esc(title)}</div><div style="color:#cfd8c9">${esc(body)}</div>`; card.hidden = false; card.style.opacity = "1"; hideT = 9;
   }
   const MARKS = [14, 7, 3, 1, 0];
