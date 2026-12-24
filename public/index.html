@@ -4493,7 +4493,7 @@ function finishRace(r) {
     const next = () => { if (race !== r) return; if (settings.autoReplay && r.rec.n) startReplay(close ? "photo" : "finish", true); else show("results"); };
     const wantC = typeof PRESENT !== "undefined" && settings.celebrate !== false && PRESENT.wantCelebration(r);
     // a big win runs in the order a broadcast would: the finish again in slow motion, then the enclosure and the trophy, then the results
-    if (wantC && place === 1 && r.rec.n && typeof RACEDAY !== "undefined" && RACEDAY.level(r.cfg) >= 4) { startReplay(close ? "photo" : "finish", true); if (RP.on) { RP.after = () => { if (race === r) PRESENT.celebrate(r, () => { if (race === r) show("results"); }); }; return; } }
+    if (wantC && place === 1 && r.rec.n && typeof RACEDAY !== "undefined" && RACEDAY.level(r.cfg) >= 3) { startReplay(close ? "photo" : "finish", true); if (RP.on) { RP.after = () => { if (race === r) PRESENT.celebrate(r, () => { if (race === r) show("results"); }); }; return; } }
     if (wantC) PRESENT.celebrate(r, next); else next();
   }, 900 + (typeof COMM !== "undefined" ? COMM.holdMs() : 0));
 }
@@ -4591,14 +4591,14 @@ function handleEsc() {
 // crowd behaviour inputs (visual only): how excited the stands are, and where the action is
 const _gfxF = new THREE.Vector3();
 function gfxExcite() {
-  if (typeof PRESENT !== "undefined" && PRESENT.mode) return PRESENT.mode === "celebrate" ? 1.05 : 0.22;
+  if (typeof PRESENT !== "undefined" && PRESENT.mode) return PRESENT.mode === "celebrate" ? 1.05 : PRESENT.greet ? 0.75 : 0.22;
   if (!race) return 0;
   if (ui.state === "replay") return 0.7;
   if (race.state === "count" || race.state === "load") return 0.18;
   if (race.state === "done") return 0.55;
   const L = race.order && race.order[0]; if (!L) return 0.2;
-  const rem = race.dist - L.progress, B = race.order[1], close = B ? clamp(1 - (L.progress - B.progress) / 6, 0, 1) : 0;
-  return clamp(0.22 + 0.5 * clamp(1 - rem / 600, 0, 1) + 0.35 * close * clamp(1 - rem / 300, 0, 1), 0, 1.1);
+  const px = typeof RACEDAY !== "undefined" ? RACEDAY.react() : null, rem = race.dist - L.progress, B = race.order[1], close = B ? clamp(1 - (L.progress - B.progress) / 6, 0, 1) : 0;
+  return clamp(0.22 + 0.5 * clamp(1 - rem / 600, 0, 1) + 0.35 * close * clamp(1 - rem / 300, 0, 1) + (px ? 0.45 * px.pulse + 0.25 * px.near : 0), 0, 1.15);
 }
 function gfxFocus() { if (typeof PRESENT !== "undefined" && PRESENT.mode) return _gfxF.set(camera.position.x, 0, camera.position.z).lerp(camLook, 0); const L = race && race.order && race.order[0]; if (L && L.pos) return _gfxF.set(L.pos.x, 0, L.pos.z); return _gfxF.copy(camera.position); }
 
@@ -4794,6 +4794,7 @@ else boot();
 <script src="farm-actors.js"></script>
 <script src="raceday-grounds.js"></script>
 <script src="raceday-journey.js"></script>
+<script src="major.js"></script>
 <script src="farm.js"></script>
 <script src="career-core.js"></script>
 <script src="ambition.js"></script>

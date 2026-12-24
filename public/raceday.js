@@ -24,6 +24,14 @@ const RACEDAY = (() => {
   /* ---------- the crowd's voice ---------- */
   const MUR = [0.12, 0.13, 0.18, 0.24, 0.31, 0.38], ROAR = [0.2, 0.17, 0.25, 0.34, 0.46, 0.6], C = { t: 0, race: null, cheered: false, fin: 0, near: 0, exc: 0 };
   const ss = x => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
+  // what the stands react to while the race is on: the gates opening, the field going by, the lead changing hands in the straight, you taking it up. pulse 0…1 fades in about two seconds
+  const X = { race: null, t: 0, pulse: 0, near: 0, lead: null, go: false, shout: 0 }, react = () => {
+    const R = race; if (!R) return X; if (R !== X.race) Object.assign(X, { race: R, t: R.t || 0, pulse: 0, near: 0, lead: null, go: false, shout: 0 });
+    const now = R.t || 0, d = Math.max(0, Math.min(0.2, now - X.t)); X.t = now; X.pulse *= Math.exp(-d / 1.5); if (R.state !== "running") return X;
+    const L = R.order && R.order[0]; if (!L) return X; const hit = v => { if (v > X.pulse) X.pulse = v; if (v >= 0.6) X.shout = v; };
+    if (!X.go) { X.go = true; hit(0.8); X.lead = L; } const lap = (R.trk && R.trk.lap) || 1e9, lr = R.dist - L.progress, tp = ((lr % lap) + lap) % lap, q = Math.min(tp, lap - tp); X.near = Math.max(0, 1 - q / 260);
+    if (L !== X.lead) { if (lr < 620) hit(L === R.player ? 1 : lr < 320 ? 0.8 : 0.55); X.lead = L; } return X;
+  };
   function sound(dt) {
     C.t -= dt; if (C.t > 0) return; const step = 0.09 - C.t; C.t = 0.09;
     if (typeof SFX === "undefined") return; let on = false; try { on = audio.on; } catch (e) {} if (!on) return;
@@ -31,11 +39,11 @@ const RACEDAY = (() => {
     if (race !== C.race) { C.race = race; C.cheered = false; C.fin = 0; C.exc = 0; }
     if (race && !document.hidden && (st === "racing" || st === "replay" || st === "parade" || st === "celebrate" || st === "results")) {
       const L = level(race.cfg), M = MUR[L], R = ROAR[L], p = race.player, trk = race.trk, lap = trk.lap || 1e9;
-      if (mode === "celebrate") { m = M * 0.9; r = R * 0.35; }
-      else if (mode) m = M * 0.85;
+      if (mode === "celebrate") { m = M * 0.9; r = R * (PRESENT.lap ? 0.8 : 0.35); }
+      else if (mode) { m = M * 0.85; r = PRESENT.greet ? R * 0.3 : 0; }
       else if (st === "replay") { m = M * 0.5; const t = typeof RP !== "undefined" && RP.on ? Math.abs(RP.t - p.finishTime) : 9; r = R * 0.45 * ss(1 - t / 3); }
       else if (st === "results") m = M * 0.3;
-      else if (race.state !== "running" && race.state !== "done") m = M;
+      else if (race.state !== "running" && race.state !== "done") m = race.state === "count" ? M * 0.5 : M;                 // a hush as the starter calls them in
       else {
         const lead = race.order[0] || p, two = race.order[1], rem = race.dist - p.progress, lr = race.dist - lead.progress;
         const toPost = ((rem % lap) + lap) % lap, d = Math.min(toPost, lap - toPost), near = ss(1 - d / 330); C.near = near;     // how close the stands are, on any lap
@@ -44,7 +52,8 @@ const RACEDAY = (() => {
         if (race.finishOrder.length) { C.fin += step; if (!C.cheered) { C.cheered = true; SFX.play("cheer", (race.finishOrder[0] === p ? 1 : 0.72) * (0.3 + 0.12 * L)); } }
         const fade = race.finishOrder.length ? Math.exp(-C.fin / 5) : 1;
         m = M * (0.18 + 0.82 * near) + (race.finishOrder.length ? M * 0.4 : 0);
-        r = R * (C.exc * fade * (0.35 + 0.65 * Math.max(near, rem < 330 ? 1 : 0)) + (rem > 700 ? near * 0.4 : 0));                // the first time past the post in a staying race gets a cheer of its own
+        if (X.shout && !race.finishOrder.length) { if (L >= 2) SFX.play("cheer", X.shout * (0.05 + 0.035 * L), { dur: 2.4 }); X.shout = 0; } r = R * 0.35 * X.pulse;
+        r += R * (C.exc * fade * (0.35 + 0.65 * Math.max(near, rem < 330 ? 1 : 0)) + (rem > 700 ? near * 0.4 : 0));                // the first time past the post in a staying race gets a cheer of its own
       }
       const duck = audio.duck == null ? 1 : audio.duck; m *= duck; r *= 0.35 + 0.65 * duck;
     }
@@ -82,5 +91,5 @@ const RACEDAY = (() => {
     const won = r.finishOrder[0] === r.player;
     return `<div class="rv">${v.cost.length ? `<div class="rv-h">${won ? "Where there was more to find" : "What cost you"}</div><ol>${v.cost.map(c => `<li>${c.t}</li>`).join("")}</ol>` : ""}${v.close ? `<div class="rv-c">${v.close}</div>` : ""}${v.good.length ? `<div class="rv-g">✓ ${v.good.join(" · ")}</div>` : ""}<div class="rv-n"><b>Next time</b> ${v.next}</div></div>`;
   }
-  return { levelOf, level, NAMES, crowdShare, brand, sound, review, reviewHtml, state: C };
+  return { react, levelOf, level, NAMES, crowdShare, brand, sound, review, reviewHtml, state: C };
 })();

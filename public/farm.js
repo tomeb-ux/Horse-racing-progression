@@ -294,7 +294,7 @@ const FARM = (() => {
       if (typeof JOURNEY !== "undefined" && JOURNEY.wanted()) {
         const e = ((CAREER.data.cal && CAREER.data.cal.events) || []).find(x => x.id === b.eid) || {}, s = CAREER.travel.summary() || {}; unlock(); for (const k in fk) fk[k] = false;
         if (e.tod && typeof ATMO !== "undefined") { atmoOverride = ATMO.params(e.tod, e.forecast && e.forecast.weather); applyAtmosphere(true); atmoOverride = null; }
-        ok = JOURNEY.start(ctx, b, () => { if (hud) hud.style.display = ""; go(); }, { info: { big: b.kind === "round" || /group|crown|cup/i.test((s.grade || "") + " " + (b.name || "")), line: [s.dist ? s.dist.toLocaleString("en-AU") + " m" : "", s.going ? s.going + " going" : "", s.prize ? s.prize : ""].filter(Boolean).join(" · ") } }); if (ok && hud) hud.style.display = "none";
+        ok = JOURNEY.start(ctx, b, () => { if (hud) hud.style.display = ""; go(); }, { info: { field: (() => { try { const C = CAREER.data; return MAJOR.field(C, C.cal.events.find(x => x.id === b.eid)); } catch (e) { return []; } })(), big: b.kind === "round" || /group|crown|cup/i.test((s.grade || "") + " " + (b.name || "")), line: [s.dist ? s.dist.toLocaleString("en-AU") + " m" : "", s.going ? s.going + " going" : "", s.prize ? s.prize : ""].filter(Boolean).join(" · ") } }); if (ok && hud) hud.style.display = "none";
       }
     } catch (e) { console.error(e); ok = false; }
     if (!ok) { if (hud) hud.style.display = ""; go(); }
@@ -475,7 +475,7 @@ const FARM = (() => {
     guide.update(dt, px, pz, mode);
   }
   // the property's own animation, plus the float's small parts only when the camera is close to it
-  function worldStep(dt) { world.update(dt, fcam); const r = world.structures && world.structures.rig; if (r && r.userData.detail) r.userData.detail(fcam); }
+  function worldStep(dt) { world.update(dt, fcam); const r = world.structures && world.structures.rig; if (r && r.userData.detail) r.userData.detail(fcam); if (active) MAJOR.frame(dt); }
   function frame(dt) {
     if (active && away()) { JOURNEY.frame(dt); return; }
     if (!built) return;
@@ -562,9 +562,9 @@ const FARM = (() => {
       if (r.place === "in") { ensureHouse(); place = "in"; iscene.add(fig.root); refreshBoard(); title.textContent = (builtName + " · farmhouse").toUpperCase(); }
       P.x = r.x; P.z = r.z; P.y = r.place === "in" ? 0 : world.heightAt(r.x, r.z); P.face = r.face; CAM.yaw = r.yaw; CAM.pitch = r.pitch;
     }
-    resetRig(); stand(); FARMCARE.enter(); FARMLIFE.enter(); try { FARMACTORS.enter(); } catch (e) { console.error(e); } try { FARMAMBIENT.enter(); } catch (e) { console.error(e); } try { FARMTASKS.enter(); } catch (e) { console.error(e); } FARMDAY.enter(); FARMTRAIN.enter(); busy = false; hideFigure = false; CINE.on = CINE.init = false; guideKey = ""; lastStage = ""; departT = 0; departB = null; bind(); sunFollow(P.x, P.z); objective(); hintEl.hidden = false; camReady = false; placeCamera(0.1);
+    resetRig(); stand(); FARMCARE.enter(); FARMLIFE.enter(); try { FARMACTORS.enter(); } catch (e) { console.error(e); } try { FARMAMBIENT.enter(); } catch (e) { console.error(e); } try { FARMTASKS.enter(); } catch (e) { console.error(e); } FARMDAY.enter(); MAJOR.enter(ctx); FARMTRAIN.enter(); busy = false; hideFigure = false; CINE.on = CINE.init = false; guideKey = ""; lastStage = ""; departT = 0; departB = null; bind(); sunFollow(P.x, P.z); objective(); hintEl.hidden = false; camReady = false; placeCamera(0.1);
   }
-  function leave() { try { if (away()) JOURNEY.stop(); if (hud) hud.style.display = ""; } catch (e) { console.error(e); } try { FARMLOOP.end("cancel"); FARMHANDS.end(); FARMTASKS.leave(); FARMAMBIENT.leave(); FARMACTORS.leave(); FARMLIFE.leave(); FARMTRAIN.leave(); FARMDAY.leave(); FARMCARE.leave(); FARMDRIVE.stop(true); } catch (e) { console.error(e); } busy = false; hideFigure = false; CINE.on = false; if (guide) { guide.setPath(null); guideKey = ""; } active = false; unbind(); unstand(); if (prompt) prompt.hidden = true; if (pauseEl) pauseEl.hidden = true; if (panelEl) { panelEl.hidden = true; panelEl.innerHTML = ""; } if (fadeEl) fadeEl.style.opacity = "0"; paused = false; panel = null; trans = null; if (trip) { try { FARMTRIP.abort(); } catch (e) {} } trip = null; near = null; if (fig) fig.root.visible = false; try { renderer.toneMappingExposure = GFX.atmo ? GFX.atmo.expo : 0.82; } catch (e) {} }
+  function leave() { try { if (away()) JOURNEY.stop(); if (hud) hud.style.display = ""; } catch (e) { console.error(e); } try { MAJOR.leave(); } catch (e) { console.error(e); } try { FARMLOOP.end("cancel"); FARMHANDS.end(); FARMTASKS.leave(); FARMAMBIENT.leave(); FARMACTORS.leave(); FARMLIFE.leave(); FARMTRAIN.leave(); FARMDAY.leave(); FARMCARE.leave(); FARMDRIVE.stop(true); } catch (e) { console.error(e); } busy = false; hideFigure = false; CINE.on = false; if (guide) { guide.setPath(null); guideKey = ""; } active = false; unbind(); unstand(); if (prompt) prompt.hidden = true; if (pauseEl) pauseEl.hidden = true; if (panelEl) { panelEl.hidden = true; panelEl.innerHTML = ""; } if (fadeEl) fadeEl.style.opacity = "0"; paused = false; panel = null; trans = null; if (trip) { try { FARMTRIP.abort(); } catch (e) {} } trip = null; near = null; if (fig) fig.root.visible = false; try { renderer.toneMappingExposure = GFX.atmo ? GFX.atmo.expo : 0.82; } catch (e) {} }
   // where you appear next time: the hardstand by the float, after a race
   function arrive(where) { resume = null; P.arrive = where === "hardstand" ? [31.5, 10.5, Math.PI / 2] : null; P.arriveHome = where === "hardstand"; }
   function resetRig() { const g = world && world.structures && world.structures.rig; if (g) { g.position.set(FARMWORLD.L.float.x, 0, FARMWORLD.L.float.z); g.rotation.set(0, 0, 0); if (g.userData.ramp) g.userData.ramp.rotation.z = 0.296; } }

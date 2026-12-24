@@ -61,8 +61,8 @@ const PRESENT = (() => {
     B.tail1.rotation.set(Math.sin(ph * Math.PI * 4) * 0.12, 0, -0.2 - 0.1 * jig); B.tail2.rotation.set(Math.sin(ph * Math.PI * 4 - 0.7) * 0.12, 0, 0.05); B.tail3.rotation.set(Math.sin(ph * Math.PI * 4 - 1.4) * 0.1, 0, 0.03); B.tail4.rotation.set(0, 0, 0);
     if (typeof earPose === "function") earPose(u, 0, 0, dt);
     u.bob = 0; if (u.blob) u.blob.scale.set(1, 1, 1);
-    _jkX.curv = 0; _jkX.acc = 0; _jkX.fat = 0; _jkX.cel = 0;
-    poseJockey(u, 0, 0, ph, 0, 0, 0, opts.rest != null ? opts.rest : 1, 0, dt);
+    _jkX.curv = 0; _jkX.acc = 0; _jkX.fat = 0; _jkX.cel = opts.cel || 0;
+    poseJockey(u, 0, 0, ph, 0, 0, 0, opts.rest != null ? opts.rest : 1, 0, dt); _jkX.cel = 0;
   }
 
   function animateWalk(g, phase, dt, opts) {
@@ -200,10 +200,10 @@ const PRESENT = (() => {
       @media (max-width:640px){#prUI .pr-event .f{gap:14px;flex-wrap:wrap}#prUI .pr-odds{display:none}#prUI .pr-top .t{font-size:20px}#prUI .pr-win .w{font-size:28px}#prUI .pr-card{left:12px;right:12px;bottom:16px}}`;
     document.head.appendChild(st);
     const d = document.createElement("div"); d.id = "prUI"; d.hidden = true;
-    d.innerHTML = `<div class="pr-top"><div class="k" id="prKick"></div><div class="t" id="prTitle"></div></div><button class="pr-skip" id="prSkip">SKIP ▸</button><div class="pr-event" id="prEvent" hidden></div><div class="pr-card off" id="prCard"></div><div class="pr-odds" id="prOdds" hidden></div><div class="pr-win" id="prWin" hidden></div>`;
+    d.innerHTML = `<div class="pr-top"><div class="k" id="prKick"></div><div class="t" id="prTitle"></div></div><button class="pr-skip" id="prSkip">SKIP ▸</button><div class="pr-event" id="prEvent" hidden></div><div class="pr-card off" id="prCard"></div><div class="pr-odds" id="prOdds" hidden></div><div class="pr-win" id="prWin" hidden></div><button class="pr-skip" id="prLap" style="top:62px;background:#e8c35a;color:#17241c" hidden>VICTORY PARADE (V)</button>`;
     document.body.appendChild(d); S.ui = d;
-    d.querySelector("#prSkip").onclick = () => finish(true);
-    addEventListener("keydown", e => { if (!S.mode) return; if (e.code === "Space" || e.code === "Enter" || e.code === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); finish(true); } }, true);
+    d.querySelector("#prSkip").onclick = () => finish(true); d.querySelector("#prLap").onclick = e => { e.currentTarget.blur(); lap(); };
+    addEventListener("keydown", e => { if (!S.mode) return; if (e.code === "KeyV" && !S.ui.querySelector("#prLap").hidden) { e.preventDefault(); e.stopImmediatePropagation(); lap(); return; } if (e.code === "Space" || e.code === "Enter" || e.code === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); finish(true); } }, true);
     return d;
   }
   const esc = t => String(t).replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
@@ -245,11 +245,13 @@ const PRESENT = (() => {
     S.done = skip => { if (race !== r) return; if (!skip && ring && parade(r)) return; show("racing"); if (typeof COMM !== "undefined") COMM.begin(r, r.cfg); };
     return true;
   }
+  // the stands answer when your horse is introduced
+  function greet(sh) { S.hail = sh.h === S.race.player; if (S.hail && typeof SFX !== "undefined") { const L = RACEDAY.level(S.race.cfg); if (L >= 3) SFX.play("cheer", 0.05 + 0.035 * L, { dur: 2.6 }); } }
   function introFrame(dt) {
     S.t += dt; const r = S.race; let acc = 0, si = 0; for (; si < S.shots.length; si++) { acc += S.shots[si].d; if (S.t < acc) break; }
     if (si >= S.shots.length) { finish(); return; }
     const sh = S.shots[si], cut = si !== S.si, lt = S.t - (acc - sh.d), u = lt / sh.d, e = u * u * (3 - 2 * u), W = r.trk.W, D = r.dist, pt = (p, o, y, v) => { const q = r.route.point(p, o, {}); return v.set(q.x, y, q.z); };
-    if (cut) { S.si = si; const ev = S.ui.querySelector("#prEvent"); ev.classList.toggle("small", si > 0); if (sh.h) setCard(sh.h, sh.label); else setCard(null); }
+    if (cut) { S.si = si; const ev = S.ui.querySelector("#prEvent"); ev.classList.toggle("small", si > 0); if (sh.h) setCard(sh.h, sh.label); else setCard(null); greet(sh); }
     if (typeof updateHorseMeshes === "function") updateHorseMeshes(dt);                          // the field waits in the stalls: weight shifts, ears, tails
     let fov = 42; const tp = _q, tl = _q2;
     if (sh.k === "aerial") { pt(D - 260 + 130 * e, -150 + 46 * e, 92 - 40 * e, tp); pt(D - 46 + 10 * e, W * 0.6, 4, tl); fov = 44; }
@@ -329,7 +331,7 @@ const PRESENT = (() => {
     // shot list
     let acc = 0, si = 0; for (; si < S.shots.length; si++) { acc += S.shots[si].d; if (S.t < acc) break; }
     if (si >= S.shots.length) { finish(); return; }
-    const sh = S.shots[si], cut = si !== S.si; if (cut) { S.si = si; setCard(sh.k === "horse" ? sh.h : null, sh.label); }
+    const sh = S.shots[si], cut = si !== S.si; if (cut) { S.si = si; setCard(sh.k === "horse" ? sh.h : null, sh.label); greet(sh); }
     const c = _q.set(0, 0, 0).applyMatrix4(S.ring.matrixWorld), y0 = S.ring.userData.y0;
     let tp, tl, fov;
     if (sh.k === "wide" || sh.k === "wide2") {
@@ -373,7 +375,7 @@ const PRESENT = (() => {
     S.winner = w; S.hidden = [];
     r.horses.forEach(h => { if (h !== w && h.mesh && h.mesh.visible) { h.mesh.visible = false; S.hidden.push(h.mesh); } });
     const LV = typeof RACEDAY !== "undefined" ? RACEDAY.level(r.cfg) : 1, big = LV >= 4; S.LV = LV;
-    S.p0 = r.dist - 34; S.walkEnd = crown || meta.major ? (big ? 7.5 : 6.6) : 6; S.encEnd = S.walkEnd + (big ? (crown ? 5.5 : 4.2) : 0); S.dur = S.encEnd + (crown || meta.major ? 3.4 : 0); S.enc = false; S.straps = []; S.petals = null;
+    S.p0 = r.dist - 34; S.walkEnd = crown || meta.major ? (big ? 7.5 : 6.6) : 6; S.encEnd = S.walkEnd + (big ? (crown ? 5.5 : 4.2) : 0); S.dur = S.encEnd + (crown || meta.major ? 3.4 : 0); S.enc = false; S.straps = []; S.petals = null; S.lap = 0; S.canLap = isPlayer && LV >= 3 && !(meta.exhibition); if (S.canLap) S.dur += 2.6;
     // the trophy on a dais by the outside rail at the post (feature races)
     S.group = new THREE.Group(); world.add(S.group);
     if (crown || meta.major) {
@@ -395,12 +397,24 @@ const PRESENT = (() => {
     S.ui.querySelector("#prTitle").textContent = "";
     const pw = S.ui.querySelector("#prWin"); pw.hidden = false;
     pw.innerHTML = `<div class="e">${esc(title)} · WINNER</div><div class="w">${silk(w.def)}${esc(w.def.name)}</div>
-      ${isPlayer ? recordLine(r, w) : ""}<div class="d">Official time ${fmtTime(w.finishTime)}${gap ? " · won by " + esc(gap.text) : ""}${meta.prize ? " · " + esc(meta.prize) : ""}${isPlayer ? " · <b style='white-space:nowrap'>YOUR HORSE</b>" : ""}</div>`;
+      ${isPlayer ? recordLine(r, w) : ""}${isPlayer ? spoils() : ""}<div class="d">Official time ${fmtTime(w.finishTime)}${gap ? " · won by " + esc(gap.text) : ""}${meta.prize ? " · " + esc(meta.prize) : ""}${isPlayer ? " · <b style='white-space:nowrap'>YOUR HORSE</b>" : ""}</div>`;
     setCard(null);
     S.ui.hidden = false;
     if (typeof SFX !== "undefined") SFX.play("cheer", (isPlayer ? 0.4 : 0.25) + 0.08 * LV);
     show("celebrate");
     return true;
+  }
+  // what this win brought: read from the career's own result (already paid; nothing is given here)
+  function spoils() {
+    try { const o = CAREER.lastRun; if (!o || o.place !== 1) return ""; const L = []; if (o.trophy) L.push("Trophy for the cabinet"); for (const a of (o.story && o.story.got) || []) L.push(a.label); for (const g of o.goals || []) L.push(g.label); if (o.story && o.story.up) L.unshift("Your stable has reached " + o.story.up.name);
+      return (o.prize ? `<div class="d" style="font-weight:800;font-size:19px">Prize money ${CAREER._test.money(o.prize)}</div>` : "") + (L.length ? `<div class="r">★ ${L.slice(0, 3).map(esc).join(" · ")}</div>` : ""); } catch (e) { return ""; }
+  }
+  // the victory parade: optional, at a trot along the rail in front of the stands
+  const LAP = 15; function lap() { if (S.mode !== "celebrate" || S.lap) return; S.lap = S.t; S.dur = S.t + LAP; S.ui.querySelector("#prLap").hidden = true; S.ui.querySelector("#prWin").hidden = true; S.ui.querySelector("#prTitle").textContent = S.winner.def.name.toUpperCase(); if (typeof SFX !== "undefined") SFX.play("cheer", 0.3 + 0.08 * S.LV); }
+  function lapFrame(dt) {
+    const r = S.race, m = S.winner.mesh, u = S.t - S.lap, q = r.route.point(r.dist - 96 + u * 4.1 - NOSE_OFF, r.trk.W * 0.8, {}); m.position.set(q.x, 0, q.z); m.rotation.set(0, Math.atan2(q.hx, q.hz) - Math.PI / 2, 0); animateTrot(m, (u * 4.1 / 3.2) % 1, dt, { rest: 0.45, cel: Math.min(1, u) * (0.7 + 0.3 * Math.sin(u * 1.7)), look: Math.sin(u * 0.7) * 0.2 });
+    const far = u < LAP * 0.55, a = far ? 0.75 - u * 0.05 : -0.5 - (u - LAP * 0.55) * 0.05, R = far ? 7.2 : 10.5; _q2.set(q.x - q.nx * Math.cos(a) * R + q.hx * Math.sin(a) * R, far ? 1.75 : 2.9, q.z - q.nz * Math.cos(a) * R + q.hz * Math.sin(a) * R);
+    const cut = S.lapCut !== far; S.lapCut = far; const tl = _q.set(q.x, 1.5, q.z); if (cut) { CAM.pos.copy(_q2); CAM.look.copy(tl); CAM.fov = 40; } CAM.pos.lerp(_q2, Math.min(1, dt * 6)); CAM.look.lerp(tl, Math.min(1, dt * 8)); applyCam(m.position);
   }
   // the player's horse: its real record, with this race already in it (the career writes the result before the presentation)
   function recordLine(r, w) {
@@ -435,6 +449,8 @@ const PRESENT = (() => {
   function celebrateFrame(dt) {
     S.t += dt; S.walkT += dt;
     if (S.t >= S.dur) { finish(); return; }
+    if (S.lap) { if (S.petals) petalsFrame(dt); lapFrame(dt); return; }
+    if (S.canLap && S.t > S.dur - 6) S.ui.querySelector("#prLap").hidden = false;
     const r = S.race, w = S.winner, m = w.mesh, prog = S.p0 + S.walkT * 1.7;
     const lane = r.trk.W * 0.55, q = r.route.point(prog - NOSE_OFF, lane, {});
     m.position.set(q.x, 0, q.z); m.rotation.set(0, Math.atan2(q.hx, q.hz) - Math.PI / 2, 0);
@@ -442,7 +458,7 @@ const PRESENT = (() => {
     animateWalk(m, (S.walkT * 0.95) % 1, dt, { rest: 0.55, cel, look: Math.sin(S.t * 0.6) * 0.15, blow: Math.max(0.15, 1 - S.t / 14) });
     const yaw = m.rotation.y + Math.PI / 2, fx = Math.sin(yaw), fz = Math.cos(yaw);
     let tp, tl, fov = 34;
-    const lastShot = !!(S.trophy && S.t > S.dur - 3.4), enc = !!S.encAt && S.petals && S.t >= S.walkEnd && S.t < S.encEnd;
+    const lastShot = !!(S.trophy && S.t > S.dur - (S.canLap ? 6 : 3.4)), enc = !!S.encAt && S.petals && S.t >= S.walkEnd && S.t < S.encEnd;
     if (S.petals && S.t >= S.walkEnd) { if (!S.encObjs[0].visible) S.encObjs.forEach(o => { o.visible = true; }); petalsFrame(dt); }
     if (enc || (lastShot && S.petals)) { const e = enclosureFrame(dt); tp = e.tp; tl = e.tl; fov = e.fov; }
     if (enc) { /* framed above */ }
@@ -465,8 +481,8 @@ const PRESENT = (() => {
     if (!S.mode) return;
     const mode = S.mode, done = S.done; S.mode = null;
     if (S.group) { world.remove(S.group); disposeGroup(S.group); S.group = null; }
-    S.hidden.forEach(m => m.visible = true); S.hidden = []; S.petals = null; S.encAt = null; S.encObjs = null; S.straps = []; S.lastShot = 0;
-    if (S.ui) { S.ui.hidden = true; S.ui.querySelector("#prWin").hidden = true; S.ui.querySelector("#prEvent").hidden = true; const od = S.ui.querySelector("#prOdds"); if (od) od.hidden = true; setCard(null); }
+    S.hidden.forEach(m => m.visible = true); S.hidden = []; S.petals = null; S.encAt = null; S.encObjs = null; S.straps = []; S.lastShot = 0; S.lap = 0; S.lapCut = null; S.hail = false; S.canLap = false;
+    if (S.ui) { S.ui.hidden = true; S.ui.querySelector("#prWin").hidden = true; S.ui.querySelector("#prEvent").hidden = true; S.ui.querySelector("#prLap").hidden = true; const od = S.ui.querySelector("#prOdds"); if (od) od.hidden = true; setCard(null); }
     if (typeof BC !== "undefined") BC.shot = null;
     if (mode === "parade" && S.race === race) { race.horses.forEach(h => h.mesh && (h.mesh.userData.cel = 0)); }
     if (done) done(skip === true);
@@ -474,5 +490,5 @@ const PRESENT = (() => {
   function frame(dt) {
     if (S.mode === "intro") introFrame(dt); else if (S.mode === "parade") paradeFrame(dt); else if (S.mode === "celebrate") celebrateFrame(dt);
   }
-  return { wantParade, parade, wantIntro, open, wantCelebration, celebrate, frame, finish, animateWalk, animateTrot, get mode() { return S.mode; }, trophyMesh };
+  return { wantParade, parade, wantIntro, open, wantCelebration, celebrate, frame, finish, animateWalk, animateTrot, get mode() { return S.mode; }, get greet() { return !!S.hail; }, get lap() { return !!S.lap; }, startLap: () => lap(), trophyMesh };
 })();

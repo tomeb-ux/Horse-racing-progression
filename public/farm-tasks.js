@@ -75,7 +75,7 @@ const FARMTASKS = (() => {
   function nextRace() {
     const C = CAREER.data, k = C.day + "|" + (C.booking ? C.booking.eid : ""); if (k === raceKey) return raceInfo; raceKey = k; raceInfo = null;
     try { const cd = CAREER.calendarData(0), bk = C.booking, e = bk ? cd.list.find(x => x.eid === bk.eid) || null : cd.list.find(x => x.open && x.kind === "round") || cd.list.find(x => x.open) || null;
-      if (e) raceInfo = { name: e.name, venue: e.venue, dist: e.dist, prize: e.prize, date: e.dateShort, days: Math.max(0, e.day - C.day), booked: !!bk, going: e.going, level: typeof RACEDAY !== "undefined" ? RACEDAY.levelOf(e.meta) : 1 };
+      if (e) raceInfo = { name: e.name, venue: e.venue, dist: e.dist, prize: e.prize, date: e.dateShort, days: Math.max(0, e.day - C.day), booked: !!bk, going: e.going, level: typeof RACEDAY !== "undefined" ? RACEDAY.levelOf(e.meta) : 1 }; if (raceInfo && raceInfo.level >= 3) { const p = MAJOR.preview(C, e.eid); if (p) { raceInfo.top = p.top.slice(0, 2).map(x => x.name); raceInfo.cond = p.cond; } }
       else if (bk) raceInfo = { name: bk.name, venue: bk.venue, dist: 0, prize: "", date: CORE.fmtDate(bk.day, { short: true }), days: Math.max(0, bk.day - C.day), booked: true, level: 1 }; } catch (e) { console.error(e); }
     return raceInfo;
   }
@@ -100,7 +100,7 @@ const FARMTASKS = (() => {
     const opts = list.pending.filter(t => t.optional && (t.hid === list.focus || t.kind === "hay")); if (opts.length) s += `<div class="opt" style="margin-top:4px">${opts.map(row).join("")}</div>`;
     const left = list.pending.filter(t => t.kind === "feed" || t.kind === "groom" || t.kind === "wash" || t.kind === "prepare"); if (left.length > list.routine.length) s += `<button data-a="rest"><span>Have the staff do the rest of the care</span><kbd>J</kbd></button>`;
     { const A = ambitionLine(); if (A) s += `<div class="s"><div class="h" style="color:#9fd6ae"><span>WHAT YOU ARE WORKING TOWARDS</span></div><div style="margin-top:2px">${esc(A)}</div></div>`; }
-    if (R) s += `<div class="s"><div class="h" style="${R.level >= 5 ? "" : "color:#9fd6ae"}"><span>${R.booked ? "YOUR NEXT RACE" : "COMING UP"}</span><small>${R.days === 0 ? "today" : R.days === 1 ? "tomorrow" : "in " + R.days + " days"}</small></div><div style="font-weight:800;margin-top:2px">${R.level >= 5 ? "★ " : ""}${esc(R.name)}</div><div class="dim">${esc([R.venue, R.dist ? R.dist.toLocaleString("en-AU") + " m" : "", R.date].filter(Boolean).join(" · "))}</div>${R.prize ? `<div class="pz">${esc(R.prize)}</div>` : ""}${prepTip(h, st, R) ? `<div class="dim" style="color:#cfd8c9;margin-top:2px">${esc(prepTip(h, st, R))}</div>` : ""}</div>`;
+    if (R) s += `<div class="s"><div class="h" style="${R.level >= 5 ? "" : "color:#9fd6ae"}"><span>${R.booked ? "YOUR NEXT RACE" : "COMING UP"}</span><small>${R.days === 0 ? "today" : R.days === 1 ? "tomorrow" : "in " + R.days + " days"}</small></div><div style="font-weight:800;margin-top:2px">${R.level >= 5 ? "★ " : ""}${esc(R.name)}</div><div class="dim">${esc([R.venue, R.dist ? R.dist.toLocaleString("en-AU") + " m" : "", R.date].filter(Boolean).join(" · "))}</div>${R.prize ? `<div class="pz">${esc(R.prize)}</div>` : ""}${R.level >= 3 && R.top && R.top.length ? `<div class="dim" style="margin-top:2px">To beat: ${esc(R.top.join(", "))}${R.cond ? "<br>" + esc(R.cond) : ""}</div>` : ""}${prepTip(h, st, R) ? `<div class="dim" style="color:#cfd8c9;margin-top:2px">${esc(prepTip(h, st, R))}</div>` : ""}${R.level >= 3 && R.booked ? `<button data-a="road" style="margin-top:5px"><span>The build-up: field, form and preparation</span></button>` : ""}</div>`;
     s += `</div><div class="ft"><div class="q"><button data-a="train">Train</button><button data-a="stable">Stable</button><button data-a="cal">Calendar</button><button data-a="map">Map</button></div>`;
     if (R && R.booked && dl > 0) s += `<button data-a="torace" title="Every day in between is played out: care, training plans and bills all happen as usual"><span>${dl === 1 ? "Go to race day" : `Move on ${dl} days to race day`}</span><kbd>Y</kbd></button>`;
     if (!raceDay) s += `<button data-a="end" class="${req.length ? "" : "go"}" style="margin-top:9px"><span>${armT > 0 ? "Press again to end the day" : "END DAY"}${armT > 0 ? "" : req.length ? ` <span style="font-weight:500;color:#a9b4a9">· ${req.length} left</span>` : ""}</span><kbd>N</kbd></button>`;
@@ -110,11 +110,13 @@ const FARMTASKS = (() => {
   function ambitionLine() {
     try { const C = CAREER.data, T = typeof AMBITION !== "undefined" && AMBITION.farmLine ? AMBITION.farmLine(C) : ""; return T || ""; } catch (e) { return ""; }
   }
+  const nextRef = () => { const n = MAJOR.next(CAREER.data); return n ? n.m.id : null; };
   let rows = [];
   function act(a) {
     if (a === "hand") return handOver(); if (a === "end") return endDay(); if (a === "rest") return doRest(); if (a === "torace") return toRaceDay(); if (a === "others") { others = !others; lastKey = ""; render(); return true; }
     if (!F || F.blocked()) return false; const hid = (current() && current().hid) || (list && list.focus);
-    if (a === "train" && hid) { F.openPanel("train", { hid }); return true; } if (a === "cal") { F.openPanel("calendar"); return true; } if (a === "map") { F.openPanel("map"); return true; } if (a === "stable") { F.openPanel("stable"); return true; } return false;
+    if (a === "train" && hid) { F.openPanel("train", { hid }); return true; } if (a === "cal") { F.openPanel("calendar"); return true; } if (a === "map") { F.openPanel("map"); return true; } if (a === "stable") { F.openPanel("stable"); return true; }
+    if (a === "road") { const C = CAREER.data, b = C.booking, i = b ? C.horses.findIndex(h => h.id === b.hid) : -1; if (i >= 0) { C.active = i; if (!C.horses[i].target) C.horses[i].target = nextRef(); } CAREER.openScreen("target"); return true; } return false;
   }
   // one care job through the career's own rules (each counts once a day, whoever does it)
   function careFor(t) { const c = CAREER.care; const o = t.kind === "feed" ? c.feed(t.hid, 0) : t.kind === "groom" ? c.groom(t.hid) : t.kind === "wash" ? c.wash(t.hid) : t.kind === "prepare" ? c.prepare(t.hid) : null; if (o && o.ok && t.kind === "prepare") { const g = F.horses.find(h => h.userData.hid === t.hid); if (g) FARMCARE.setTack(g, true); } return !!(o && o.ok); }
