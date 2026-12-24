@@ -24,7 +24,7 @@ const FARMWORLD = (() => {
   const L = {
     walk: { x: 110, z: 80 }, fence: { x: 112, z: 82 },
     court: { x0: -17, x1: 17, z0: -19, z1: 9 },
-    stable: { x0: -14.6, x1: 14.6, zBack: -26.8, zFront: -22.2, eave: 3.05, ridge: 4.9, stallX: [-8, -4, 0, 4, 8], stallW: 4 },
+    stable: { x0: -14.6, x1: 14.6, zBack: -26.8, zFront: -22.2, eave: 3.05, ridge: 4.9, stallX: [-8, -4, 0, 4, 8], stallW: 4, wing: { x0: -30.6, x1: -18.4, stallX: [-20.5, -24.5, -28.5] } },
     house: { x0: -58, x1: -45, z0: -8, z1: 4, floor: 0.55, wall: 2.9 },
     feed: { x0: 24, x1: 38, z0: -32, z1: -18 }, vet: { x0: 25, x1: 34, z0: -8, z1: 1.5 }, float: { x: 38, z: 14 },
     track: { cx: 60, cz: 50, r0: 18, r1: 27 },                       // stadium: straights x ∈ [-60, 60]; inner rail radius r0, outer r1

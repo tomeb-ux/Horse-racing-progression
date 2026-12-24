@@ -1,0 +1,20 @@
+// The bigger stable: boxes, who looks after a horse, training focus incl. the target race, advice, and old saves (pure, no browser).
+const K = require('../public/career-core.js'), SX = require('../public/season.js'); let pass = 0, fail = 0; const ok = (c, m) => { c ? pass++ : fail++; console.log((c ? ' ✓ ' : ' ✗ ') + m); };
+const A = ['top', 'acc', 'end', 'spr', 'rec', 'tem', 'agi', 'sta'], mk = i => ({ id: 'h' + i, name: 'Horse ' + i, attrs: Object.fromEntries(A.map(k => [k, 60])), pot: Object.fromEntries(A.map(k => [k, 85])), look: {}, history: [], fitness: 90, composure: 70 });
+const career = n => { const C = { v: 3, seed: 99, stable: 'S', horses: Array.from({ length: n }, (_, i) => mk(i)), active: 0, trophies: [], wins: 40, history: [], season: null, created: 1 }; SX.migrate(C); if (K.migrate) K.migrate(C); K.ensure && K.ensure(C); return C; };
+let C = career(8); ok(C.horses.length === 8 && K.MKT.MAX_HORSES === 8, 'eight horses fit'); ok(C.horses.every(h => K.mgmtOf(h) === 'shared'), 'an old save has no setting: every horse is shared, exactly as before');
+K.setMgmt(C, 'h1', 'personal'); K.setMgmt(C, 'h2', 'staff'); ok(!K.setMgmt(C, 'h1', 'nonsense').ok, 'an unknown mode is refused');
+let ids = K.farmTasks(C).tasks.map(t => t.id); ok(!ids.includes('feed:h2') && ids.includes('feed:h1') && ids.includes('feed:h7'), 'a horse left to the staff is off the list; all the others are on it');
+const c0 = C.horses.map(h => h.composure); K.advance(C, 1, { force: true }); const cs = i => K.careRec ? K.careRec(C, C.horses[i]) : (C.farm.care || {})[ 'h' + i] || {};
+ok(cs(2).fedDay === C.day && cs(2).groomDay === C.day, 'the staff fed and groomed their horse without being asked'); ok(cs(0).fedDay !== C.day && cs(1).fedDay !== C.day, 'nobody touched the shared horse (no hired groom) or the personal one'); void c0;
+const dv = i => K.devRec(C, C.horses[i]); for (let i = 0; i < 6; i++) K.advance(C, 1, { force: true });
+ok(dv(0).sessions > 0 && dv(2).sessions > 0 && dv(1).sessions === 0, `planned training ran for shared (${dv(0).sessions}) and staff (${dv(2).sessions}), never for personal (${dv(1).sessions})`);
+const cash = C.cash, f = K.feed(C, 'h2', 0); ok(f.already && C.cash === cash, 'feeding by hand what the staff already fed gives nothing twice');
+const T = id => { const h = C.horses[3]; h.target = id; return K.targetWork(C, h); }, all = Object.values(SX.BY_ID), sp = all.find(m => m.dist <= 1200), st = all.find(m => m.dist >= 3000);
+const a = T(sp.id), b = T(st.id); ok(a.w.spr > (a.w.end || 0) && b.w.end > (b.w.spr || 0), `target race work follows the distance (${a.dist} m: sprint; ${b.dist} m: endurance)`);
+C.horses[3].attrs.end = 50; const b2 = T(st.id); ok(b2.w.end > b.w.end, 'what the horse is short of gets more of the work'); C.horses[3].fitness = 60; ok(T(st.id).light, 'a tired horse aimed at a race gets light work');
+for (const p of ['temper', 'recovery', 'target']) ok(K.setPlan(C, 'h3', p).ok, 'the plan "' + p + '" can be set'); const s0 = dv(3).sessions; C.horses[3].fitness = 90; K.advance(C, 2, { force: true }); ok(dv(3).sessions > s0, 'the target plan runs with the calendar');
+const h = C.horses[4]; h.fitness = 50; ok(K.advise(C, h).plan === 'rest', 'advice: rest when run down'); h.fitness = 95; dv(4).load = 70; ok(K.advise(C, h).plan === 'recovery', 'advice: ease back when overworked'); dv(4).load = 0; h.attrs.spr = 50; ok(K.advise(C, h).plan === 'sprint' && /sprint/.test(K.advise(C, h).text), 'advice: work on the biggest gap to its potential');
+const J = JSON.parse(JSON.stringify(C)); SX.migrate(J); K.migrate && K.migrate(J); ok(J.horses[2].mgmt === 'staff' && J.horses.length === 8 && J.farm.dev.h3.plan === 'target', 'settings and all eight horses survive save and load');
+const day = K.farmDay(J, J.day, 'clear'); ok(!day.horses[1].work && /yourself/.test(day.horses[1].session.why || '') || !day.horses[1].work, 'the staff never take a personal horse to trackwork');
+console.log(`${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

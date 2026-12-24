@@ -76,7 +76,11 @@ const FARMBUILD = (() => {
       for (let i = 0; i < 8; i++) { const px = x0 + 0.2 + i * (x1 - x0 - 0.4) / 7; bx(M.wood, px - 0.08, 0, zV - 0.08, px + 0.08, eave - 0.1, zV + 0.08, 0x8a6e4c, { grain: true }); bx(M.concrete, px - 0.13, 0, zV - 0.13, px + 0.13, 0.22, zV + 0.13, 0xb9b6ae);
         B.beam(M.wood, [px, eave - 0.1, zV], [px, eave - 0.62, zV - 0.0], 0.09, 0.09, 0x6f563a); colBox(px - 0.15, zV - 0.15, px + 0.15, zV + 0.15); bx(M.steel, px - 0.025, 0.05, zV + 0.2, px + 0.025, eave - 0.2, zV + 0.075, COL.galv); }   // post, footing, downpipe
       // the five loose boxes
-      S.stallX.forEach((xc, i) => {
+      // the west wing: three more boxes under a matching roof, across a gravel gap from the wash bay
+      { const w0 = S.wing.x0, w1 = S.wing.x1; bx(M.concrete, w0 - 0.2, 0, zf - 0.1, w1 + 0.2, 0.13, zV + 0.2, COL.concrete, { tile: 6 }); bx(M.concrete, w0 - 0.2, 0, zV + 0.2, w1 + 0.2, 0.06, zV + 0.45, 0xbdbab2, { tile: 6 }); bx(M.timber, w0, 0, zb - 0.18, w1, eave + 0.1, zb, 0x7e6446, { tile: 2.0 }); bx(M.timber, w0 - 0.18, 0, zb - 0.18, w0, eave + 0.1, zf, 0x7a6042, { tile: 2.0 }); bx(M.timber, w1, 0, zb - 0.18, w1 + 0.18, eave + 0.1, zf, 0x7a6042, { tile: 2.0 });
+        gableEnd(M.weather, w0 - 0.18, zb - 0.8, zV + 0.35, eave + 0.1, S.ridge, COL.cream); gableEnd(M.weather, w1 + 0.18, zb - 0.8, zV + 0.35, eave + 0.1, S.ridge, COL.cream); colBox(w0 - 0.3, zb - 0.3, w1 + 0.3, zf); gable(w0, w1, zb - 0.45, zV, eave, S.ridge, 0.38, 0.65, COL.ironGreen); bx(M.steel, w0 - 0.3, eave - 0.2, zV + 0.2, w1 + 0.3, eave - 0.06, zV + 0.36, COL.galv); bx(M.wood, w0 - 0.2, eave - 0.14, zV - 0.08, w1 + 0.2, eave + 0.02, zV + 0.08, 0x7b6244, { grain: true });
+        for (let i = 0; i < 4; i++) { const px = w0 + 0.2 + i * (w1 - w0 - 0.4) / 3; bx(M.wood, px - 0.08, 0, zV - 0.08, px + 0.08, eave - 0.1, zV + 0.08, 0x8a6e4c, { grain: true }); bx(M.concrete, px - 0.13, 0, zV - 0.13, px + 0.13, 0.22, zV + 0.13, 0xb9b6ae); B.beam(M.wood, [px, eave - 0.1, zV], [px, eave - 0.62, zV], 0.09, 0.09, 0x6f563a); colBox(px - 0.15, zV - 0.15, px + 0.15, zV + 0.15); } }
+      S.stallX.concat(S.wing.stallX).forEach((xc, i) => {
         const xa = xc - 2, xb = xc + 2, dw = 0.72;
         // front: lintel beam, flanking boards (lower) + steel bars (upper), door posts
         bx(M.wood, xa, 2.3, zf - 0.14, xb, 2.62, zf + 0.02, jit(COL.boardDark, 0.2, i + 1), { grain: true });

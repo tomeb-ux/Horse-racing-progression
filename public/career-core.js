@@ -313,7 +313,7 @@ const CORE = (() => {
     for (let d = 1; d <= span; d++) {
       C.day = from + d;
       for (const h of C.horses || []) { if (finite(h.fitness)) h.fitness = Math.min(100, h.fitness + recoveryPerDay(h, fac) + fx.recover); if (fx.calm && finite(h.composure) && h.composure < 90) h.composure = Math.min(90, h.composure + fx.calm); }
-      if (fx.groom) staffDaily(C);
+      staffDaily(C);
       autoDay(C, C.day);
     }
     if (nd > span) for (const h of C.horses || []) if (finite(h.fitness)) h.fitness = Math.min(100, h.fitness + (recoveryPerDay(h, fac) + fx.recover) * (nd - span));
@@ -490,14 +490,14 @@ const CORE = (() => {
   function prepare(C, id) { const h = horseOf(C, id); if (!h) return { ok: false, reason: "no-horse" }; const r = careRec(C, h); r.prepDay = dayInt(C.day); return { ok: true }; }
   function unprepare(C, id) { const h = horseOf(C, id); if (!h) return { ok: false }; careRec(C, h).prepDay = -1; return { ok: true }; }
   // a finished hands-on drill; grade 0..1. Returns what was earned (nothing when the daily/weekly cap or tiredness applies — the drill still counted as practice).
-  function drillReward(C, id, drill, grade) {
+  function drillReward(C, id, drill, grade, o) {
     const h = horseOf(C, id); if (!h) return { ok: false, reason: "no-horse" }; const r = careRec(C, h), d = dayInt(C.day), wk = Math.floor(d / 7);
     grade = clampN(+grade || 0, 0, 1); if (typeof drill === "string" && drill.length < 24) r.best[drill] = Math.max(r.best[drill] || 0, Math.round(grade * 100));
     if ((finite(h.fitness) ? h.fitness : 80) < CARE.DRILL_MIN_FITNESS) return { ok: true, pts: 0, reason: "tired" };
     if (r.drillDay === d) return { ok: true, pts: 0, reason: "today" };
     if (r.wk !== wk) { r.wk = wk; r.wkPts = 0; }
     if (r.wkPts >= DEV.HANDS_WEEK) return { ok: true, pts: 0, reason: "week" };
-    const before = devReport(C, h), out = trainSession(C, h, DRILL_ATTR[drill] || {}, { source: "hands", grade, int: 2 });
+    const before = devReport(C, h), out = trainSession(C, h, o && o.company ? Object.assign({}, DRILL_ATTR[drill], { tem: ((DRILL_ATTR[drill] || {}).tem || 0) + 0.3 }) : DRILL_ATTR[drill] || {}, { source: "hands", grade, int: 2 });
     if (!out.ok) return { ok: true, pts: 0, reason: out.reason };
     r.drillDay = d; r.wkPts += 1;
     return { ok: true, pts: out.total, gains: out.gains, before, after: devReport(C, h), setback: out.setback, reason: "" };
@@ -646,7 +646,11 @@ const CORE = (() => {
   }
   function fireStaff(C, role) { if (!staffOf(C, role)) return { ok: false, reason: "none" }; C.staff[role] = null; return { ok: true }; }
   // a groom does the daily brushing and feeding for every horse (the same once-a-day rules, so a horse that was done by hand is not done twice)
-  function staffDaily(C) { if (!staffOf(C, "groom")) return 0; let n = 0; for (const h of C.horses || []) { const g = groom(C, h.id), f = feed(C, h.id, 0); if ((g.ok && !g.already) || (f.ok && !f.already)) n++; } return n; }
+  // (a horse you keep PERSONAL is never touched by the staff; one left to the STAFF is looked after every day by the stable hands even without a hired groom)
+  const MGMT = { personal: { label: "Personal", blurb: "Only you feed, groom and train this horse. The staff leave it alone and no training runs by itself." }, shared: { label: "Shared", blurb: "You do what you like; the planned training runs by itself, and a hired groom does any care you leave." }, staff: { label: "Staff", blurb: "The stable hands feed, groom and train it every day. It stays off your list." } };
+  const mgmtOf = h => h && MGMT[h.mgmt] ? h.mgmt : "shared";
+  function setMgmt(C, id, m) { const h = horseOf(C, id); if (!h || !MGMT[m]) return { ok: false }; h.mgmt = m; return { ok: true, mgmt: m }; }
+  function staffDaily(C) { const hired = !!staffOf(C, "groom"); let n = 0; for (const h of C.horses || []) { const m = mgmtOf(h); if (m === "personal" || (m === "shared" && !hired) || h.retired) continue; const g = groom(C, h.id), f = feed(C, h.id, 0); if ((g.ok && !g.already) || (f.ok && !f.already)) n++; } return n; }
 
   // ---------------------------------------------------------------- long-term development (Phase 9)
   // Attributes grow slowly and individually: scheduled training (a weekly plan, run automatically as days pass), hands-on drills ridden on the farm (a modest extra, scaled by how well they
@@ -658,7 +662,28 @@ const CORE = (() => {
   const PLANS = {
     balanced: { label: "All-round", w: { top: 1, acc: 1, end: 1, spr: 1, rec: 0.6, tem: 0.6, agi: 0.6, sta: 0.8 } }, speed: { label: "Speed", w: { top: 1.6, acc: 1.3, spr: 1.2 } }, stamina: { label: "Stamina", w: { end: 1.8, rec: 1, top: 0.4 } },
     starts: { label: "Starts and temperament", w: { sta: 1.8, tem: 1.2, acc: 0.5 } }, acc: { label: "Acceleration", w: { acc: 2, top: 0.4 } }, sprint: { label: "Sprint", w: { spr: 2, top: 0.6 } }, agility: { label: "Agility", w: { agi: 2, tem: 0.5 } }, rest: { label: "Rest", w: {} },
+    temper: { label: "Temperament", w: { tem: 2, rec: 0.6 } }, recovery: { label: "Recovery (light work)", w: { rec: 1.2, tem: 0.4 }, light: true }, target: { label: "Target race", w: { top: 1, acc: 0.8, end: 0.8, spr: 0.8 } },
   };
+  // the work a horse needs for the race it is being aimed at: the distance decides the mix, what it is short of gets more, and it eases off when it is tired or the race is close
+  function targetWork(C, h) {
+    const b = C.booking && C.booking.hid === h.id ? C.booking : null, ev = b && C.cal && C.cal.events ? C.cal.events.find(e => e.id === b.eid) : null, meta = (h.target && SX.BY_ID[h.target]) || (ev && SX.BY_ID[ev.ref]) || null, dist = meta ? meta.dist : 1600;
+    const w = dist <= 1300 ? { spr: 1.4, acc: 1, top: 0.9, sta: 0.6 } : dist <= 1800 ? { top: 1, acc: 0.8, end: 1, spr: 0.7 } : dist <= 2400 ? { end: 1.5, top: 0.8, rec: 0.7, tem: 0.5 } : { end: 1.8, rec: 1, tem: 0.6, top: 0.4 };
+    const ks = Object.keys(w), avg = ks.reduce((a, k) => a + h.attrs[k], 0) / ks.length; for (const k of ks) w[k] = Math.round(w[k] * clampN(1 + (avg - h.attrs[k]) * 0.03, 0.7, 1.3) * 100) / 100;
+    return { w, dist, light: (finite(h.fitness) ? h.fitness : 80) < 70 };
+  }
+  // a plain recommendation from the horse's real condition, workload, potential and next race
+  function advise(C, h) {
+    const r = devView(C, h), d = dayInt(C.day), b = C.booking && C.booking.hid === h.id ? C.booking : null, fit = finite(h.fitness) ? h.fitness : 80, to = b ? b.day - d : null;
+    if (r.sore > 0) return { plan: "rest", text: `Sore for ${r.sore} more day${r.sore === 1 ? "" : "s"}. Leave it in the box.` };
+    if (fit < 55) return { plan: "rest", text: `Fitness is down to ${Math.round(fit)}. A few quiet days first.` };
+    if (to != null && to >= 0 && to <= 2) return { plan: r.plan, text: to === 0 ? "It races today." : "The race is close, so it is easing off. Nothing more to do." };
+    if (r.load > DEV.LOAD_HIGH) return { plan: "recovery", text: "The workload is high, so work counts for less and it may go sore. Ease back to light work." };
+    if (fit < 70) return { plan: "recovery", text: `Fitness is ${Math.round(fit)}. Light work until it freshens up.` };
+    const rem = AK.map(k => ({ k, rem: Math.max(0, potOfH(h, k) - h.attrs[k]) })), tot = rem.reduce((a, x) => a + x.rem, 0); if (tot <= 4) return { plan: "balanced", text: "It is close to its potential. Keep it ticking over and pick its races." };
+    if (b) return { plan: "target", text: `Aim it at the ${b.name || "booked race"}, ${to} days away.` };
+    const P = { top: "speed", acc: "acc", end: "stamina", spr: "sprint", rec: "recovery", tem: "temper", agi: "agility", sta: "starts" }, N = { top: "top speed", acc: "acceleration", end: "endurance", spr: "sprint", rec: "recovery", tem: "temperament", agi: "agility", sta: "starts" }, best = rem.sort((a, b2) => b2.rem - a.rem)[0];
+    return { plan: P[best.k], text: `Most room to improve: ${N[best.k]} (${best.rem} points short of its potential).` };
+  }
   const DRILL_ATTR = { gate: { sta: 1, tem: 0.4 }, accel: { acc: 1, top: 0.25 }, sprint: { spr: 1, top: 0.4 }, endurance: { end: 1, rec: 0.4 }, settle: { tem: 1 }, agility: { agi: 1 }, finish: { spr: 0.7, acc: 0.4, tem: 0.2 } };
   function devRec(C, h) {
     if (!isObj(C.farm)) C.farm = { state: "default" }; if (!isObj(C.farm.dev)) C.farm.dev = {}; let r = C.farm.dev[h.id]; if (!isObj(r)) r = C.farm.dev[h.id] = {};
@@ -696,8 +721,8 @@ const CORE = (() => {
   function autoDay(C, day) {
     for (const h of C.horses || []) {
       const r = devRec(C, h); r.load = Math.max(0, r.load - DEV.LOAD_DECAY); if (r.sore > 0) r.sore--;
-      if (r.plan === "rest" || dowOf(day) === 0 || r.sore > 0) continue; const b = C.booking; if (b && b.hid === h.id && b.day - day <= 2 && b.day >= day) continue;
-      trainSession(C, h, PLANS[r.plan].w, { source: "auto", int: r.int });
+      if (r.plan === "rest" || dowOf(day) === 0 || r.sore > 0 || mgmtOf(h) === "personal") continue; const b = C.booking; if (b && b.hid === h.id && b.day - day <= 2 && b.day >= day) continue;
+      const T = r.plan === "target" ? targetWork(C, h) : null, light = T ? T.light : PLANS[r.plan].light; trainSession(C, h, T ? T.w : PLANS[r.plan].w, { source: "auto", int: light ? 1 : r.int });
     }
   }
   function setPlan(C, id, plan, int) { const h = horseOf(C, id); if (!h || !PLANS[plan]) return { ok: false }; const r = devRec(C, h); r.plan = plan; r.int = clampN(int | 0 || r.int, 1, 3); return { ok: true, plan: r.plan, int: r.int }; }
@@ -718,7 +743,7 @@ const CORE = (() => {
   // ---------- the horse market (Phase 10): rotating seeded listings, a capped bidding model, selling at a valuation, a paid custom-horse fee ----------
   // Everything here is deterministic from the career seed and the week, so the same listings appear after a reload; money moves only through apply() (idempotent keys),
   // cash can never go negative, and the five-horse maximum is enforced by every way a horse can arrive.
-  const MKT = { MAX_HORSES: 5, LISTINGS: 6, ROUNDS: 3, COMMISSION: 0.10, CREATE_FEE: [0, 14000, 26000, 42000, 64000] };
+  const MKT = { MAX_HORSES: 8, LISTINGS: 6, ROUNDS: 3, COMMISSION: 0.10, CREATE_FEE: [0, 14000, 26000, 42000, 64000, 80000, 95000, 110000] };
   const MCATS = {
     prospect:    { label: "Young prospect", age: [2, 3], start: [0.50, 0.78], pot: [0.88, 1.0], cap: 90, starts: [0, 1], growth: "early" },
     developing:  { label: "Developing", age: [3, 4], start: [0.78, 1.0], pot: [0.78, 0.95], cap: 92, starts: [2, 8] },
@@ -921,19 +946,19 @@ const CORE = (() => {
   // ctx (optional): { points(hid) -> training points, canSpend(hid) -> true when at least one upgrade is affordable, worked(hid) -> true once the horse's morning work is over }.
   // Order: the race if it is today, tacking up for a race tomorrow, then feeding and grooming every horse, spending training points, washing after work, booking a race, resting. Drills are optional.
   function farmTasks(C, ctx) {
-    ctx = ctx || {}; const d = dayInt(C.day), hs = (C.horses || []).filter(h => h && !h.retired).slice(0, 5), b = C.booking && hs.find(h => h.id === C.booking.hid) ? C.booking : null, out = [];
+    ctx = ctx || {}; const d = dayInt(C.day), hs = (C.horses || []).filter(h => h && !h.retired).slice(0, MKT.MAX_HORSES), b = C.booking && hs.find(h => h.id === C.booking.hid) ? C.booking : null, out = [], mine = hs.filter(h => mgmtOf(h) !== "staff");   // a horse left to the staff stays off the list (its race and its training points do not)
     const cr = h => (C.farm && C.farm.care && C.farm.care[h.id]) || {}, T = (id, kind, label, done, o) => out.push(Object.assign({ id, kind, label, done: !!done, optional: false }, o || {}));
     const toRace = b ? b.day - d : null;
     if (b && toRace === 0) { const h = hs.find(x => x.id === b.hid); T("race", "race", `Take ${h.name} to the races: ${b.name}`, false, { hid: h.id, name: h.name }); }
     for (const h of hs) if (b && b.hid === h.id && toRace != null && toRace >= 0 && toRace <= 1) T("prep:" + h.id, "prepare", `Tack up ${h.name} for ${b.name}`, cr(h).prepDay === d, { hid: h.id, name: h.name });
-    for (const h of hs) T("feed:" + h.id, "feed", `Feed ${h.name}`, cr(h).fedDay === d, { hid: h.id, name: h.name });
-    for (const h of hs) T("groom:" + h.id, "groom", `Groom ${h.name}`, cr(h).groomDay === d, { hid: h.id, name: h.name });
+    for (const h of mine) T("feed:" + h.id, "feed", `Feed ${h.name}`, cr(h).fedDay === d, { hid: h.id, name: h.name });
+    for (const h of mine) T("groom:" + h.id, "groom", `Groom ${h.name}`, cr(h).groomDay === d, { hid: h.id, name: h.name });
     for (const h of hs) { const pts = ctx.points ? ctx.points(h.id) : (h.trainPts | 0); if (pts > 0) T("train:" + h.id, "train", `Spend ${h.name}'s ${pts} training point${pts === 1 ? "" : "s"}`, ctx.canSpend ? !ctx.canSpend(h.id) : false, { hid: h.id, name: h.name }); }
-    for (const h of hs) { const r = cr(h), worked = r.drillDay === d || (ctx.worked && ctx.worked(h.id)); if (worked) T("wash:" + h.id, "wash", `Wash ${h.name} after work`, r.washDay === d, { hid: h.id, name: h.name }); }
+    for (const h of mine) { const r = cr(h), worked = r.drillDay === d || (ctx.worked && ctx.worked(h.id)); if (worked) T("wash:" + h.id, "wash", `Wash ${h.name} after work`, r.washDay === d, { hid: h.id, name: h.name }); }
     if (!b && hs.length) T("book", "book", "Book a race on the race board by the stables", false);
     const required = out.filter(t => !t.optional), pendingReq = required.filter(t => !t.done);
     if (hs.length && !(b && toRace === 0) && !pendingReq.length) T("rest", "rest", "All done: rest at the farmhouse to end the day", false);
-    for (const h of hs) { const r = cr(h), fit = finite(h.fitness) ? h.fitness : 80; if (fit >= CARE.DRILL_MIN_FITNESS && r.drillDay !== d && !(b && b.hid === h.id && toRace != null && toRace <= 2 && toRace >= 0)) T("drill:" + h.id, "drill", `Take ${h.name} to the oval for a drill (optional)`, false, { hid: h.id, name: h.name, optional: true }); }
+    for (const h of mine) { const r = cr(h), fit = finite(h.fitness) ? h.fitness : 80; if (fit >= CARE.DRILL_MIN_FITNESS && r.drillDay !== d && !(b && b.hid === h.id && toRace != null && toRace <= 2 && toRace >= 0)) T("drill:" + h.id, "drill", `Take ${h.name} to the oval for a drill (optional)`, false, { hid: h.id, name: h.name, optional: true }); }
     const pending = out.filter(t => !t.done), done = required.filter(t => t.done).length, total = required.length;
     return { day: d, tasks: out, pending, next: pending[0] || null, done, total };
   }
@@ -948,7 +973,7 @@ const CORE = (() => {
   function sessionFor(C, day, hid) {
     const h = horseOf(C, hid); if (!h) return { works: false, why: "none" }; const r = devView(C, h), d = dayInt(day), ok = (works, why) => ({ works, why, plan: r.plan, int: r.int });
     const taper = !!(C.booking && C.booking.hid === h.id && C.booking.day - d <= 2 && C.booking.day >= d), tired = finite(h.fitness) && h.fitness < DEV.FIT_MIN;
-    const why = r.plan === "rest" ? "rest plan" : dowOf(d) === 0 ? "Sunday" : r.sore > 0 ? "sore" : taper ? "race taper" : tired ? "too tired" : null;
+    const why = mgmtOf(h) === "personal" ? "you train this one yourself" : r.plan === "rest" ? "rest plan" : dowOf(d) === 0 ? "Sunday" : r.sore > 0 ? "sore" : taper ? "race taper" : tired ? "too tired" : null;
     if (d === dayInt(C.day)) return r.sessDay === d ? ok(true, PLANS[r.plan].label) : ok(false, why || "no session today");           // today: exactly what autoDay did (a session ran, or it did not)
     return why ? ok(false, why) : ok(true, PLANS[r.plan].label);                                                                        // another day: the rule
   }
@@ -978,7 +1003,7 @@ const CORE = (() => {
   }
   // the farm clock's saved state: { day, t }. Reads and repairs; never advances anything
   function clockOf(C) { const f = isObj(C.farm) ? C.farm : (C.farm = { state: "default" }), c = f.clock; if (!isObj(c) || c.day !== dayInt(C.day) || !finite(c.t) || c.t < CLOCK.start || c.t > CLOCK.dusk) f.clock = { day: dayInt(C.day), t: CLOCK.start }; return f.clock; }
-  return { HOF, hofEntry, retireHorse, retirePrompt, autoRetire, retireWhy, MKT, MCATS, MCAT_ORDER, valueOf, marketSync, marketView, marketOffer, marketBuy, marketGen, sellQuote, sellHorse, createFee, ratingOf: rateOf, DEV, PLANS, DRILL_ATTR, devRec, addProg, trainSession, autoDay, setPlan, devReport, peaking, raceAttrs, FACILITIES, STAFFROLES, FAC_CAP, facLevel, staffOf, facEffects, buyFacility, hireStaff, fireStaff, staffDaily, wash, ECON, weekOf, fmtMoney, purseFace, purseLabel, entryFee, econOf, sponsorWeekly, weeklyBill, payBill, chargeWeeks, feeWaived, payEntry, clubOffer, clubAdvance, repayFromPrize, addRep, milestones, CARE, careRec, careStatus, readiness, groom, feed, prepare, unprepare, drillReward, restDay, V, SAVE_KEY, EPOCH_YEAR, START_CASH, LEGACY_CAP, FAC_KEYS, STAFF_KEYS, TODS, TOD_LABEL, WX_LABEL, OPT_PER_SEASON,
+  return { MGMT, mgmtOf, setMgmt, targetWork, advise, HOF, hofEntry, retireHorse, retirePrompt, autoRetire, retireWhy, MKT, MCATS, MCAT_ORDER, valueOf, marketSync, marketView, marketOffer, marketBuy, marketGen, sellQuote, sellHorse, createFee, ratingOf: rateOf, DEV, PLANS, DRILL_ATTR, devRec, addProg, trainSession, autoDay, setPlan, devReport, peaking, raceAttrs, FACILITIES, STAFFROLES, FAC_CAP, facLevel, staffOf, facEffects, buyFacility, hireStaff, fireStaff, staffDaily, wash, ECON, weekOf, fmtMoney, purseFace, purseLabel, entryFee, econOf, sponsorWeekly, weeklyBill, payBill, chargeWeeks, feeWaived, payEntry, clubOffer, clubAdvance, repayFromPrize, addRep, milestones, CARE, careRec, careStatus, readiness, groom, feed, prepare, unprepare, drillReward, restDay, V, SAVE_KEY, EPOCH_YEAR, START_CASH, LEGACY_CAP, FAC_KEYS, STAFF_KEYS, TODS, TOD_LABEL, WX_LABEL, OPT_PER_SEASON,
     CLOCK, fmtClock, sessionFor, farmDay, placeAt, clockOf, postWork, farmTasks, GOALS, GOAL_SETS, goalsOf, claimGoals, cleanPlayer, parts, dateOf: day => new Date(T0 + dayInt(day) * MS), fmtDate, seasonYear, seasonLabel, seasonOfDay, seasonStartDay, seasonEndDay, dowOf, daysUntil,
     growthProfile, ageOf, ageStage, devRate, declineRate, raceFitnessCost, recoveryPerDay, fitnessPenalty, formIdx, keepHorse, fillHorse, migratedAge,
     apply, applied, audit, ledgerInit, purseOf, prizeFor, awardPrize, ordinal, ONLINE, onlinePurse, onlineAward, onlineMilestones,

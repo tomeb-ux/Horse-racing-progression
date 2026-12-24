@@ -64,7 +64,7 @@ const CAREER = (() => {
     ["maneLen", "Mane length", 0.45, 1.3, 0.05, 0.85, "Pulled short", "Full"],
     ["tailLen", "Tail length", 0.8, 1.25, 0.05, 1, "Banged short", "Long"],
   ];
-  const SLOT_AT = [[0, 1], [3, 2], [7, 3], [12, 5]];         // career wins → stable slots (five horses maximum)
+  const SLOT_AT = [[0, 1], [3, 2], [7, 3], [12, 5], [18, 6], [26, 7], [36, 8]];         // career wins → stable boxes (the last three are in the west wing)
   const DIVS = SEASON.DIVS, BY_ID = SEASON.BY_ID;
 
   // ---------- data model ----------
@@ -191,7 +191,7 @@ const CAREER = (() => {
     };
   }
   const activeHorse = () => C.horses[C.active] || null;
-  const slots = () => { let n = 1; for (const [w, s] of SLOT_AT) if (C.wins >= w) n = s; return Math.min(5, n); };
+  const slots = () => { let n = 1; for (const [w, s] of SLOT_AT) if (C.wins >= w) n = s; return Math.min(CORE.MKT.MAX_HORSES, n); };
   // training cost per point: cheap while a stat is modest, steep near the top (diminishing returns)
   const upgCost = SEASON.upgCost;
   const xpForLevel = lvl => Math.min(240, 70 + (lvl - 1) * 15);
@@ -993,7 +993,7 @@ const CAREER = (() => {
     style(); const el = screen("stable");
     stage("stalls", { shift: true });
     const nextSlot = SLOT_AT.find(x => x[0] > C.wins);
-    const cards = [0, 1, 2, 3, 4].map(i => {
+    const cards = Array.from({ length: CORE.MKT.MAX_HORSES }, (_, i) => i).map(i => {
       const h = C.horses[i];
       if (h) { const st = detectStyle(h.attrs);
         return `<div class="car-card${i === C.active ? " sel" : ""}" data-i="${i}"><div class="car-sub">Box ${i + 1}</div>
@@ -1006,7 +1006,7 @@ const CAREER = (() => {
     }).join("");
     sidePage(el, {
       bottom: true,
-      hint: `<b>${esc(C.stable)}</b>${C.horses.length} of 5 boxes filled · click a horse or its box${nextSlot && slots() < 5 ? ` · next box at ${nextSlot[0]} wins (you have ${C.wins})` : ""}`,
+      hint: `<b>${esc(C.stable)}</b>${C.horses.length} of ${slots()} boxes filled · click a horse or its box${nextSlot ? ` · next box at ${nextSlot[0]} wins (you have ${C.wins})` : ""}`,
       head: `<div class="car-row" style="justify-content:space-between"><h2 style="font-size:20px">The Stable</h2><div class="car-row"><button class="btn small" id="stTro">Trophy Room</button><button class="btn small" id="stBack">Career Hub</button></div></div>`,
       body: cards,
     });
@@ -1214,7 +1214,7 @@ const CAREER = (() => {
   }
   function openCreate(editId) {
     style();
-    if (!editId && C.horses.length >= slots()) { toast(C.horses.length >= 5 ? "All five boxes are full" : "Win more races to unlock another box", "warn", 2); return openStable(); }
+    if (!editId && C.horses.length >= slots()) { toast(C.horses.length >= CORE.MKT.MAX_HORSES ? "Every box is full" : "Win more races to unlock another box", "warn", 2); return openStable(); }
     if (!editId && CORE.createFee(C) > C.cash) { toast("A custom horse costs " + money(CORE.createFee(C)) + " — you have " + money(C.cash), "warn", 2.6); createFromFarm = false; return fromFarm ? home() : openStable(); }
     draft = editId ? draftFromHorse(C.horses.find(h => h.id === editId)) : newDraft();
     stage("full", { shift: true });
@@ -1547,7 +1547,7 @@ const CAREER = (() => {
   function farmStalls() {
     if (!C) load();
     const act = activeHorse(), s = S(), ev = !SEASON.done(s) ? CORE.roundEvent(C, s.cur) : null, nxt = ev ? SEASON.roundDef(s, s.cur).name + " · " + CORE.fmtDate(ev.day, { short: true }) : "Season complete";
-    const L = C.horses.slice(0, 5).map(h => {
+    const L = C.horses.slice(0, CORE.MKT.MAX_HORSES).map(h => {
       const cond = h.fitness >= 85 ? "Fit" : h.fitness >= 70 ? "Fresh" : h.fitness >= 50 ? "Tired" : "Needs a spell";
       const form = (h.history || []).slice(-5).map(e => e.dnf || !e.place ? "F" : e.place).join("-");
       return { def: toDef(h), name: h.name, sub: rating(h) + " · age " + h.age, line2: `${h.age}yo · ${cond} · Rtg ${rating(h)}`, line3: form ? "Form " + form : "Unraced", line4: h === act ? "Next: " + nxt : "" };
@@ -1613,9 +1613,20 @@ const CAREER = (() => {
       bookedText: bk && h ? bk.name + "\n" + h.name + " · " + CORE.fmtDate(bk.day, { short: true }) + "\nTake " + h.name + " to the float." : "" };
   }
   // which of the stable's horses can run in an event (with the reasons), for the booking screen
+  // everything the farm's stable screen shows about each horse, straight from the career (nothing here is invented)
+  function stableRows() {
+    if (!C) load(); return C.horses.map((h, i) => { const st = detectStyle(h.attrs), dv = CORE.devReport(C, h), bk = C.booking && C.booking.hid === h.id ? C.booking : null, rd = h.target ? AMBITION.road(C, h) : null, cs = CORE.careStatus ? null : null; void cs;
+      const g = ["good", "soft"].map(x => [x, AMBITION.goingFit(h, x)]), O = ["Poor", "Fair", "Good", "Excellent"], a = O.indexOf(g[0][1]), b = O.indexOf(g[1][1]), sess = CORE.sessionFor(C, C.day, h.id);
+      return { i, id: h.id, name: h.name, age: h.age, rating: rating(h), pot: potRating(h), style: st.label, dist: bestDistances(h.attrs).text, ground: a > b ? "Firm or good ground" : b > a ? "Soft or heavy ground" : "Any ground", fit: Math.round(h.fitness || 0), comp: Math.round(h.composure || 0), load: dv.load, sore: dv.sore, form: dv.form, plan: dv.plan, int: dv.int, pct: dv.pctOfPotential,
+        cond: dv.sore > 0 ? "Sore" : h.fitness >= 85 ? "Fit" : h.fitness >= 70 ? "Fresh" : h.fitness >= 50 ? "Tired" : "Needs a spell", starts: h.races | 0, wins: h.wins | 0, runs: (h.history || []).slice(-5).map(x => x.dnf || !x.place ? "F" : x.place).join("-"), mgmt: CORE.mgmtOf(h), pts: h.trainPts | 0,
+        next: bk ? { name: bk.name, days: bk.day - C.day } : null, target: rd ? { name: rd.name, days: rd.days, todo: (rd.steps.find(x => !x.ok) || {}).label || "" } : null, advice: CORE.advise(C, h), today: sess.works ? "Trackwork today: " + sess.why.toLowerCase() : "No work today: " + sess.why, rows: dv.rows };
+    });
+  }
+  const manage = { plan(hid, p, n) { if (!C) load(); const r = CORE.setPlan(C, hid, p, n); if (r.ok) save(); return r; }, mode(hid, m) { if (!C) load(); const r = CORE.setMgmt(C, hid, m); if (r.ok) save(); return r; }, compare(eid) { if (!C) load(); const e = ((C.cal && C.cal.events) || []).find(x => x.id === eid), info = e && eventInfo(e); return info ? { info, list: AMBITION.compare(C, info.meta, info.going) } : null; } };
   function horsesFor(eid) {
     if (!C) load(); const e = ((C.cal && C.cal.events) || []).find(x => x.id === eid), info = e && eventInfo(e); if (!info) return [];
-    return C.horses.map((h, i) => { const el = SEASON.eligibility(h, info.meta), st = detectStyle(h.attrs); return { i, id: h.id, name: h.name, rating: rating(h), style: st.label, pref: st.dist, fit: h.fitness, form: (h.history || []).slice(-5).map(x => x.dnf || !x.place ? "F" : x.place).join("-"), ok: el.ok, reqs: el.reqs.map(r => ({ ok: r.ok, label: r.label, detail: r.detail })) }; });
+    const cmp = {}; try { for (const x of AMBITION.compare(C, info.meta, info.going)) cmp[x.hid] = x; } catch (e2) {}
+    return C.horses.map((h, i) => { const el = SEASON.eligibility(h, info.meta), st = detectStyle(h.attrs), cx = cmp[h.id] || {}; return { suit: cx.suit, gfit: cx.going, best: !!cx.best, i, id: h.id, name: h.name, rating: rating(h), style: st.label, pref: st.dist, fit: h.fitness, form: (h.history || []).slice(-5).map(x => x.dnf || !x.place ? "F" : x.place).join("-"), ok: el.ok, reqs: el.reqs.map(r => ({ ok: r.ok, label: r.label, detail: r.detail })) }; });
   }
   function book(eid, hid) {
     if (!C) load(); const e = ((C.cal && C.cal.events) || []).find(x => x.id === eid), info = e && eventInfo(e), h = C.horses.find(x => x.id === hid);
@@ -1668,7 +1679,7 @@ const CAREER = (() => {
     status(hid) { const h = horseById(hid); return h ? Object.assign(CORE.careStatus(C, h), { readiness: CORE.readiness(C, h), fitness: h.fitness, composure: h.composure, cash: C.cash }) : null; },
     groom: hid => { horseById(hid); return careSave(CORE.groom(C, hid)); }, feed: (hid, tier) => { horseById(hid); return careSave(CORE.feed(C, hid, tier)); },
     prepare: hid => { horseById(hid); return careSave(CORE.prepare(C, hid)); }, unprepare: hid => { horseById(hid); return careSave(CORE.unprepare(C, hid)); },
-    drill: (hid, id, grade) => { horseById(hid); return careSave(CORE.drillReward(C, hid, id, grade)); },
+    drill: (hid, id, grade, o) => { horseById(hid); return careSave(CORE.drillReward(C, hid, id, grade, o)); },
     wash: hid => { horseById(hid); return careSave(CORE.wash(C, hid)); }, save() { if (C) save(); },
     plan: (hid, plan, int) => { horseById(hid); return careSave(CORE.setPlan(C, hid, plan, int)); },
     rest() { if (!C) load(); const r = CORE.restDay(C); if (r.ok) { save(); } return r; },
@@ -1716,6 +1727,6 @@ const CAREER = (() => {
     offer: (id, price) => { const r = CORE.marketOffer(C, id, price, { slots: slots() }); save(); return r; }, buy: (id, price) => { const r = CORE.marketBuy(C, id, price, { slots: slots() }); if (r.ok) save(); return r; },
     quote: hid => CORE.sellQuote(C, hid), sell: hid => { const r = CORE.sellHorse(C, hid); if (r.ok) save(); return r; }, fee: () => CORE.createFee(C), slots: () => slots(),
   };
-  return { open, begin, openScreen, onResult, market: marketApi, travel, training: trainingApi, load, hidePanel, get data() { return C; }, onlineHorses, recordOnline, farmStalls, travelToNextRace, enterOffice, calendarData, boardInfo, horsesFor, book, cancelBooking, booking, startBooked, returnHome, plans: CORE.PLANS, fac: { buy: k => { if (!C) load(); const r = CORE.buyFacility(C, k); if (r.ok) save(); return r; }, hire: (role, tier, spec) => { if (!C) load(); const r = CORE.hireStaff(C, role, tier, spec); if (r.ok) save(); return r; }, fire: role => { if (!C) load(); const r = CORE.fireStaff(C, role); save(); return r; }, effects: f => { if (!C) load(); return CORE.facEffects(C, f); } }, finance: { bill: () => { if (!C) load(); return CORE.weeklyBill(C); }, club: () => { if (!C) load(); return CORE.clubOffer(C); }, advance: () => { if (!C) load(); const r = CORE.clubAdvance(C); if (r.ok) save(); return r; }, owed: () => { if (!C) load(); return CORE.econOf(C).debt; }, fee: eid => { if (!C) load(); const e = ((C.cal && C.cal.events) || []).find(x => x.id === eid), m = e && metaOf(e); return m ? feeOf(m) : 0; } }, setPlayer, hasSave, createForFarm, slotsFree: () => { if (!C) load(); return slots() - C.horses.length; }, care, horseInfo, defOf: hid => { const h = horseById(hid); return h ? toDef(h) : null; },
+  return { open, begin, openScreen, onResult, market: marketApi, travel, training: trainingApi, load, hidePanel, get data() { return C; }, onlineHorses, recordOnline, farmStalls, stableRows, manage, travelToNextRace, enterOffice, calendarData, boardInfo, horsesFor, book, cancelBooking, booking, startBooked, returnHome, plans: CORE.PLANS, fac: { buy: k => { if (!C) load(); const r = CORE.buyFacility(C, k); if (r.ok) save(); return r; }, hire: (role, tier, spec) => { if (!C) load(); const r = CORE.hireStaff(C, role, tier, spec); if (r.ok) save(); return r; }, fire: role => { if (!C) load(); const r = CORE.fireStaff(C, role); save(); return r; }, effects: f => { if (!C) load(); return CORE.facEffects(C, f); } }, finance: { bill: () => { if (!C) load(); return CORE.weeklyBill(C); }, club: () => { if (!C) load(); return CORE.clubOffer(C); }, advance: () => { if (!C) load(); const r = CORE.clubAdvance(C); if (r.ok) save(); return r; }, owed: () => { if (!C) load(); return CORE.econOf(C).debt; }, fee: eid => { if (!C) load(); const e = ((C.cal && C.cal.events) || []).find(x => x.id === eid), m = e && metaOf(e); return m ? feeOf(m) : 0; } }, setPlayer, hasSave, createForFarm, slotsFree: () => { if (!C) load(); return slots() - C.horses.length; }, care, horseInfo, defOf: hid => { const h = horseById(hid); return h ? toDef(h) : null; },
     _test: { openOffice, importText, importPrepare, exportText, prepare, save, money, get lastBackup() { return lastBackup; }, enterOfficial, enterOptional, doSkip, openSeasonEnd, openEvent, openStandings, openCalendar, openHistory, openOptional, toDef, xpFor, openCreate, openStable, openProfile, openJourney, openTarget, openStory, openTraining, openTrophies, openRivals, openRival, formGuideHtml, get draft() { return draft; }, schedulePreview, BASE, START_POOL, START_CAP, POT_POOL, POT_CAP, upgCost } };
 })();

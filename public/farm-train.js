@@ -67,7 +67,10 @@ const FARMTRAIN = (() => {
   function interact(p) { if (!p.id || p.id.indexOf("drill:") !== 0) return false; if (R || M) return true; openMenu(p.id === "drill:gate" ? "gate" : "oval"); return true; }
 
   // ---------------------------------------------------------------- the menu: pick the horse and the drill
-  function horseList() { return CAREER.data.horses.slice(0, 5).map(h => ({ id: h.id, name: h.name, fit: h.fitness, st: CAREER.care.status(h.id) })); }
+  function horseList() { return CAREER.data.horses.slice(0, 8).map(h => ({ id: h.id, name: h.name, fit: h.fitness, st: CAREER.care.status(h.id) })); }
+  // work in company: a stablemate goes along on the outside with a track rider up. It settles a horse, so a little temperament is developed as well
+  let company = false; const COMP = { accel: 1, sprint: 1, endurance: 1, settle: 1, finish: 1 };
+  function mateFor(hid) { const C = CAREER.data, b = C.booking; return C.horses.find(h => h.id !== hid && !h.retired && (h.fitness || 0) >= 55 && !(b && b.hid === h.id && b.day - C.day <= 2) && CORE.sessionFor(C, C.day, h.id).why !== "sore") || null; }
   function openMenu(where) {
     const hs = horseList(); if (!hs.length) return; const led = FARMCARE.ledHid(), b = (() => { try { return CAREER.booking(); } catch (e) { return null; } })();
     M = { where, sel: Math.max(0, hs.findIndex(h => h.id === led)), drill: ORDER[where][0] }; if (M.sel < 0) M.sel = Math.max(0, hs.findIndex(h => b && h.id === b.hid)); if (M.sel < 0) M.sel = 0;
@@ -77,21 +80,23 @@ const FARMTRAIN = (() => {
     const hs = horseList(), h = hs[M.sel], d = DRILLS[M.drill], st = h.st, best = st.best[M.drill];
     const reward = st.fitness < 55 ? `<span style="color:#e8a35a">${h.name} is tired — practice only (rest or feed first)</span>` : st.drilled ? `<span style="color:#c8d2c8">Already counted today — practice only</span>` : `<span style="color:#8fd18f">Counts towards development today (a modest extra; once a day, a few a week)</span>`;
     let t = `<div style="display:flex;justify-content:space-between;align-items:baseline"><b style="font:800 17px var(--font-d,system-ui);letter-spacing:.04em">${M.where === "gate" ? "Starting gate" : "Exercise oval"}</b><span style="font-size:12px;color:#c8d2c8">${CAREER.care.today}</span></div>`;
-    t += `<div style="margin:6px 0 2px;font-size:12px;color:#c8d2c8">Horse (1–${hs.length})</div>` + hs.map((x, i) => `<button data-h="${i}" style="${btnCss(i === M.sel)}"><span><kbd style="opacity:.7;margin-right:8px">${i + 1}</kbd>${x.name}</span><span style="opacity:.8">fitness ${Math.round(x.fit)}</span></button>`).join("");
+    t += `<div style="margin:6px 0 2px;font-size:12px;color:#c8d2c8">Horse (1–${hs.length})</div><div style="display:grid;grid-template-columns:${hs.length > 3 ? "1fr 1fr" : "1fr"};gap:0 6px">` + hs.map((x, i) => `<button data-h="${i}" style="${btnCss(i === M.sel)}"><span><kbd style="opacity:.7;margin-right:8px">${i + 1}</kbd>${x.name}</span><span style="opacity:.8">${hs.length > 3 ? "" : "fitness "}${Math.round(x.fit)}</span></button>`).join("") + "</div>";
     if (ORDER[M.where].length > 1) t += `<div style="margin:8px 0 2px;font-size:12px;color:#c8d2c8">Drill</div>` + ORDER[M.where].map((k, i) => `<button data-d="${k}" style="${btnCss(k === M.drill)}"><span><kbd style="opacity:.7;margin-right:8px">${"ABCDEF"[i]}</kbd>${DRILLS[k].name}</span><span style="opacity:.8">${DRILLS[k].dist} m${st.best[k] != null ? " · best " + st.best[k] : ""}</span></button>`).join("");
+    const mt = COMP[M.drill] ? mateFor(h.id) : null; if (COMP[M.drill]) t += `<button data-c="1" ${mt ? "" : "disabled"} style="${btnCss(company && !!mt)}${mt ? "" : ";opacity:.5"}"><span><kbd style="opacity:.7;margin-right:8px">G</kbd>${mt ? (company ? "In company with " : "Work alongside ") + mt.name : "No fresh stablemate to work with"}</span><span style="opacity:.8">${company && mt ? "on" : "off"} · settles the horse</span></button>`;
     t += `<div style="margin:8px 0 4px;font-size:12.5px;line-height:1.45"><div style="color:#e8c35a;font-weight:700;margin-bottom:2px">${ABOUT[M.drill].why}</div>${d.tip}<div style="margin-top:5px;color:#c8d2c8">Aim for: ${ABOUT[M.drill].aim.join(" · ")}<br>Develops: ${ABOUT[M.drill].dev}</div></div><div style="margin:2px 0 8px;font-size:12px">${reward}${best != null ? " · best " + best + "%" : ""}</div>`;
     t += `<button data-go="1" style="${btnCss(true)};justify-content:center;font-weight:800"><span>Start ${d.name} <kbd style="opacity:.7;margin-left:6px">Enter</kbd></span></button><button data-x="1" style="${btnCss(false)};justify-content:center"><span>Close <kbd style="opacity:.7;margin-left:6px">Esc</kbd></span></button>`;
     menuEl.innerHTML = t;
     menuEl.querySelectorAll("button[data-h]").forEach(b => b.onclick = () => { M.sel = +b.dataset.h; render(); }); menuEl.querySelectorAll("button[data-d]").forEach(b => b.onclick = () => { M.drill = b.dataset.d; render(); });
+    const cb = menuEl.querySelector("[data-c]"); if (cb) cb.onclick = () => { company = !company; render(); };
     menuEl.querySelector("[data-go]").onclick = () => go(); menuEl.querySelector("[data-x]").onclick = () => closeMenu();
   }
-  const btnCss = on => `pointer-events:auto;cursor:pointer;display:flex;justify-content:space-between;gap:12px;width:100%;margin:3px 0;padding:8px 12px;border-radius:9px;border:1px solid ${on ? "rgba(232,195,90,.95)" : "rgba(255,255,255,.2)"};background:${on ? "rgba(232,195,90,.16)" : "rgba(255,255,255,.06)"};color:#f2efe6;font:600 13.5px var(--font-b,system-ui);text-align:left`;
+  const btnCss = on => `pointer-events:auto;cursor:pointer;display:flex;justify-content:space-between;gap:12px;width:100%;margin:3px 0;padding:6px 11px;border-radius:9px;border:1px solid ${on ? "rgba(232,195,90,.95)" : "rgba(255,255,255,.2)"};background:${on ? "rgba(232,195,90,.16)" : "rgba(255,255,255,.06)"};color:#f2efe6;font:600 13.5px var(--font-b,system-ui);text-align:left`;
   function closeMenu() { M = null; if (menuEl) menuEl.hidden = true; F.setBusy(false); }
   function go() { if (!M) return; const hs = horseList(), h = hs[M.sel]; if (!h) return; const drill = M.drill; closeMenu(); start(h.id, drill); }
   function menuKey(k) {
     if (k === "escape") { closeMenu(); return true; }
-    if (k === "enter") { go(); return true; }
-    const n = parseInt(k, 10); if (n >= 1 && n <= 5 && n <= horseList().length) { M.sel = n - 1; render(); return true; }
+    if (k === "enter") { go(); return true; } if (k === "g") { company = !company; render(); return true; }
+    const n = parseInt(k, 10); if (n >= 1 && n <= 8 && n <= horseList().length) { M.sel = n - 1; render(); return true; }
     const li = ORDER[M.where], di = "abcdef".indexOf(k); if (di >= 0 && di < li.length) { M.drill = li[di]; render(); return true; }
     return true;
   }
@@ -118,6 +123,7 @@ const FARMTRAIN = (() => {
     const seed = (Math.random() * 1e9) | 0, race = new Race({ distance: D.dist, field: 1, playerDef: def, diff: "medium", going: "good", seed, incidents: "off", track: "generic" }), p = race.player;
     R = { drill, D, hid, def, mesh, g, ledWas: led, race, p, acc: 0, t: 0, keys: {}, kdt: {}, inp: { effort: 0.55, steer: 0, settle: false, check: false, drive: false, hold: false, adv: false, poise: 0 }, ph: "ride", over: false, overT: 0, start: fromGate ? 22 : 52, mt: 0, cones: [], gates: [], gateScore: [], pull: null, lane0: 0,
       fb: "", fbT: 0, zoneT: 0, zoneIn: 0, rhythmN: 0, momSum: 0, maxStreak: 0, kicks: [], tRef: null, t0: null, camP: new THREE.Vector3(), camL: new THREE.Vector3(), camInit: false, result: null, vis: { x: 0, z: 0, hx: 1, hz: 0 } };
+    if (company && COMP[drill]) { const mh = mateFor(hid); if (mh) { try { FARMACTORS.release(mh.id); } catch (e) {} const mg = F.horses.find(h => h.userData.hid === mh.id), md = CAREER.defOf(mh.id); try { const mm = buildHorse(md, 0); mm.traverse(o => { if (o.isMesh) o.castShadow = true; }); F.scene.add(mm); R.mate = { mesh: mm, g: mg, name: mh.name, ph: 0.4, off: -0.6, o: {} }; if (mg) mg.visible = false; } catch (e) { console.error(e); } } }
     if (g) g.visible = false; if (led) FARMCARE.freeze(true);
     F.setBusy(true); R.ph = "mount"; R.mt = 0; R.mfrom = [F.P.x, F.P.z]; F.fig.root.visible = true; F.setPrompt(""); F.hud.querySelector("#farmInfo").style.visibility = "hidden"; hudEl.hidden = false; hudEl.innerHTML = hudHtml(); R.el = {};
     if (!fromGate) { let n = 0; while (race.state !== "running" && n++ < 5000) race.step(SIM_DT); if (!p.st.launched) race.launch(true, p); R.t0 = race.clock; if (drill === "accel") R.tRef = refTime(def, D.dist); }
@@ -139,13 +145,20 @@ const FARMTRAIN = (() => {
       <div style="display:flex;gap:10px;align-items:center;font-size:12px;margin-top:6px"><span style="width:62px">Stamina</span><span style="flex:1;height:7px;background:rgba(255,255,255,.14);border-radius:5px;overflow:hidden"><i id="ftSta" style="display:block;height:100%;background:#7cc6e8"></i></span><b id="ftDist" style="width:84px;text-align:right"></b></div>
       <div style="margin-top:5px;font-size:11.5px;color:#aeb8aa">W / S effort · A / D steer (agility) · E settle · SPACE push / tap / lunge · Shift drive · Esc ends the drill</div></div>
     <div id="ftRes" hidden style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(5,9,7,.55);pointer-events:auto"></div>`;
+  // the stablemate: half a length off, on the outside, its own stride, easing up to you and dropping back as your pace changes
+  function placeMate(dt, d) {
+    const m = R.mate; if (!m) return; dt = dt || 0.016; const p = R.p, v = R.pull ? R.pull.v : p.v || 0, want = -0.7 + 0.9 * Math.sin(R.t * 0.31) + (p.eAct > 0.85 ? -1.1 : 0); m.off += (want - m.off) * Math.min(1, dt * 0.5); ovalAt(d + m.off, m.o); const o = m.o, lat = 2.1;
+    m.mesh.position.set(o.x - o.hz * lat, 0, o.z + o.hx * lat); m.mesh.position.y = F.heightAt(m.mesh.position.x, m.mesh.position.z); m.mesh.rotation.y = Math.atan2(-o.hz, o.hx); m.ph += v * dt / Math.max(1.75, 1.9 + v * 0.27);
+    if (v < 2.6) PRESENT.animateWalk(m.mesh, (m.ph) % 1, dt, { rest: v < 0.4 ? 1 : 0 }); else try { animateHorse(m.mesh, m.ph, Math.min(1, v / p.vmax), 0.45, 0.2, 0, 0, dt, null); } catch (e) {}
+  }
   function place(dt) {                                                          // the horse mesh on the oval, by the sim's progress
     const p = R.p, v = R.vis, prog = R.pull ? R.pull.prog : clamp(p.progress, 0, 1e9), d = R.start + prog - (R.drill === "gate" && !p.started ? 1.0 : 0);
-    ovalAt(d, v); const hx = v.hx, hz = v.hz, lat = R.drill === "agility" ? (p.laneF - R.lane0) * (typeof LANE_W !== "undefined" ? LANE_W : 1.9) * (p.sideS || 1) : 0, off = R.drill === "gate" ? -1.0 * Math.max(0, 1 - p.progress / 25) : lat;
+    ovalAt(d, v); placeMate(dt, d); const hx = v.hx, hz = v.hz, lat = R.drill === "agility" ? (p.laneF - R.lane0) * (typeof LANE_W !== "undefined" ? LANE_W : 1.9) * (p.sideS || 1) : 0, off = R.drill === "gate" ? -1.0 * Math.max(0, 1 - p.progress / 25) : lat;
     R.mesh.position.set(v.x - hz * off, F.heightAt(v.x, v.z), v.z + hx * off); R.mesh.rotation.y = Math.atan2(-hz, hx); R.lat = lat;
     if (R.pull && R.pull.v < 2.6) { R.pull.gait += R.pull.v * (dt || 0.016) / 1.75; PRESENT.animateWalk(R.mesh, R.pull.gait % 1, dt || 0.016, { rest: 1 }); return; }            // pulled up to a walk
     // the horse's own animation, driven by the simulation exactly as in a race (a pulled-up horse walks and trots down)
-    try { animateHorse(R.mesh, p.phase, Math.min(1, (R.pull ? R.pull.v : p.v) / p.vmax), R.pull ? 0.2 : p.eAct, p.F / 100, p.rideN, 0, dt || 0.016, p, 0, p.accel, R.race.dist - p.progress < RHYTHM_AT ? p.mom : 0, p.restrainLvl, p.relax); } catch (e) { console.error(e); }
+    { let w = 0.15; try { w = rideState(p); } catch (e) {} if (!isFinite(w)) w = 0.15; R.rideN = (R.rideN || 0) + ((R.pull ? 0.1 : w) - (R.rideN || 0)) * Math.min(1, (dt || 0.016) * 2.2); }                 // the rider's posture eases between settled, pushing and driving, as it does in a race
+    try { animateHorse(R.mesh, p.phase, Math.min(1, (R.pull ? R.pull.v : p.v) / p.vmax), R.pull ? 0.2 : p.eAct, p.F / 100, R.rideN, 0, dt || 0.016, p, 0, p.accel, R.race.dist - p.progress < RHYTHM_AT ? p.mom : 0, p.restrainLvl, p.relax); } catch (e) { console.error(e); }
   }
   // mounting: you walk to the horse's near side and swing up; dismounting is the reverse
   function mountTween(dt, up) {
@@ -220,7 +233,7 @@ const FARMTRAIN = (() => {
     else if (R.drill === "settle") { grade = R.zoneT > 0 ? R.zoneIn / R.zoneT : 0; detail = `${Math.round(grade * 100)}% of the run travelling well · stamina left ${Math.round(p.S)}%`; }
     else if (R.drill === "finish") { const avg = R.rhythmN ? R.momSum / R.rhythmN : 0, q = R.lungeQ || 0; grade = 0.55 * clamp(avg / 0.85, 0, 1) + 0.45 * q; detail = `rhythm ${Math.round(avg * 100)}% · ${q >= 0.8 ? "lunge right on the line" : q > 0 ? "lunge mistimed" : "no lunge at the line"}`; }
     else { const avg = R.rhythmN ? R.momSum / R.rhythmN : 0; grade = clamp(0.6 * avg + 0.4 * Math.min(1, R.maxStreak / 10), 0, 1); detail = `rhythm ${Math.round(avg * 100)}% · best run of ${R.maxStreak} on the beat`; }
-    grade = clamp(grade, 0, 1); let rw = null; try { rw = CAREER.care.drill(R.hid, R.drill, grade); } catch (e) { console.error(e); }
+    grade = clamp(grade, 0, 1); let rw = null; try { rw = CAREER.care.drill(R.hid, R.drill, grade, { company: !!R.mate }); } catch (e) { console.error(e); }
     const word = grade >= 0.85 ? "Excellent" : grade >= 0.65 ? "Good" : grade >= 0.4 ? "Fair" : "Keep practising";
     let rtext = !rw || !rw.ok ? "" : rw.pts > 0 ? "" : rw.reason === "tired" ? "The horse was too tired to gain from it — practice only" : rw.reason === "sore" ? "The horse is sore — it needs rest before it can gain from training" : rw.reason === "today" ? "Already counted towards development today — practice only" : rw.reason === "week" ? "This week's hands-on sessions are used up — practice only" : "";
     if (rw && rw.ok && rw.pts > 0 && rw.after) {                                    // the development report: what moved, how far to the next point, how much potential is left
@@ -236,7 +249,7 @@ const FARMTRAIN = (() => {
   function finishRun() { if (!R || !R.result || R.ph === "dismount") return; R.ph = "dismount"; R.mt = 0; hudEl.querySelector("#ftRes").hidden = true; F.hideFig(false); F.fig.root.visible = true; }
   function abort(quiet) { if (!R) return; stop(quiet); if (!quiet) F.toast("Drill ended — nothing gained", "info", 2); }
   function stop() {
-    if (!R) return; const r = R; R = null; try { F.scene.remove(r.mesh); disposeHorse(r.mesh); } catch (e) {} dropGates(r);
+    if (!R) return; const r = R; R = null; try { F.scene.remove(r.mesh); disposeHorse(r.mesh); } catch (e) {} dropGates(r); if (r.mate) { try { F.scene.remove(r.mate.mesh); disposeHorse(r.mate.mesh); } catch (e) {} if (r.mate.g) r.mate.g.visible = true; }
     if (r.g) r.g.visible = true; if (r.ledWas) FARMCARE.freeze(false);
     if (hudEl) { hudEl.hidden = true; hudEl.innerHTML = ""; } F.hud.querySelector("#farmInfo").style.visibility = ""; F.hideFig(false); F.cineCam.clear(); F.setBusy(false);
     try { for (const k in F.keys) F.keys[k] = false; } catch (e) {}

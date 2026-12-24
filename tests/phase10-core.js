@@ -70,7 +70,7 @@ const mean = a => AK.reduce((s, k) => s + a[k], 0) / 8;
   ok(h.acquired && h.acquired.how === 'auction' && h.acquired.price === L.ask && h.growth && h.growth.type === L.growth.type && h.fitness >= 60, 'it is recorded as bought, keeps its development curve and arrives in condition');
   ok(AK.every(k => h.attrs[k] === L.attrs[k] && h.pot[k] === L.pot[k]), 'the true attributes and potential carry over exactly'); ok(K.audit(C).length === 0, 'the ledger audits clean');
   const again = K.marketBuy(C, L.id, L.ask, { slots: 5 }); ok(!again.ok, 'it cannot be bought twice'); }
-{ const C = career(1); K.marketSync(C); setCash(C, 2000000); let n = 0; for (const l of C.market.listings.slice()) { const r = K.marketBuy(C, l.id, l.ask, {}); if (r.ok) n++; } ok(C.horses.length === 5 && n === 4, 'the five-horse maximum holds even with no slot limit passed (' + C.horses.length + ' horses)'); }
+{ const C = career(1); K.marketSync(C); setCash(C, 2000000); let n = 0; for (const l of C.market.listings.slice()) { const r = K.marketBuy(C, l.id, l.ask, {}); if (r.ok) n++; } ok(C.horses.length === 1 + n && C.horses.length <= K.MKT.MAX_HORSES, 'the maximum holds even with no slot limit passed (' + C.horses.length + ' horses)'); }
 { const C = career(1); K.marketSync(C); const L = C.market.listings[0]; setCash(C, L.ask - 1); ok(!K.marketBuy(C, L.id, L.ask, {}).ok && C.cash === L.ask - 1, 'not enough cash: refused, nothing charged'); }
 { const C = career(1); K.marketSync(C); let t = null; for (let w = 0; w < 80 && !t; w++) { t = C.market.listings.find(l => l.health === 'tender'); if (!t) K.advance(C, 7, { force: true }); }
   if (t) { setCash(C, 900000); const r = K.marketBuy(C, t.id, t.ask, {}); ok(r.ok && r.horse.fitness <= 70 && K.devRec(C, r.horse).sore > 0, 'a tender horse arrives needing a few quiet days'); } else ok(true, 'no tender horse offered in 80 weeks (fine)'); }
@@ -86,7 +86,7 @@ const mean = a => AK.reduce((s, k) => s + a[k], 0) / 8;
 { const C = career(2); K.marketSync(C); const h = C.horses[1], v0 = K.sellQuote(C, h.id).price; K.devRec(C, h); for (const k of AK) h.attrs[k] += 8; ok(K.sellQuote(C, h.id).price > v0 * 1.5, 'a better horse sells for much more'); }
 
 // ---------------------------------------------------------------- the custom-horse fee
-{ ok(K.createFee({ horses: [] }) === 0, 'the first horse of a career is free'); const f = n => K.createFee({ horses: new Array(n).fill(0) }); ok(f(1) > 0 && f(2) > f(1) && f(3) > f(2) && f(4) > f(3), 'the fee grows with every horse in the stable (' + [1, 2, 3, 4].map(f).join(' / ') + ')'); ok(f(9) === f(4), 'it is capped'); }
+{ ok(K.createFee({ horses: [] }) === 0, 'the first horse of a career is free'); const f = n => K.createFee({ horses: new Array(n).fill(0) }); ok(f(1) > 0 && f(2) > f(1) && f(3) > f(2) && f(4) > f(3), 'the fee grows with every horse in the stable (' + [1, 2, 3, 4].map(f).join(' / ') + ')'); ok(f(9) === f(7), 'it is capped'); }
 
 // ---------------------------------------------------------------- fuzz
 { const C = career(2); K.marketSync(C); let seed = 4242; const rnd = () => (seed = (seed * 1664525 + 1013904223) | 0, (seed >>> 0) / 4294967296); let bad = 0, bought = 0, sold = 0;
