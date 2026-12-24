@@ -437,6 +437,7 @@ body.touch #touchUI{display:flex;}
       <div class="setup-box">
         <div class="opt-label">Sound</div><div class="opt-row" id="optSound"></div>
         <div class="opt-label">Graphics quality</div><div class="opt-row" id="optQuality"></div>
+        <div class="opt-label">Race day (career, from the farm)</div><div class="opt-row" id="optJourney"></div>
         <div class="opt-label">Parade ring (Randwick &amp; Flemington)</div><div class="opt-row" id="optParade"></div>
         <div class="opt-label">Winner presentation</div><div class="opt-row" id="optCeleb"></div>
         <div class="opt-label">Shadows</div><div class="opt-row" id="optShadow"></div>
@@ -677,6 +678,7 @@ const store = {
 const settings = {
   sound: store.get("sound", true),
   shadows: store.get("shadows", true),
+  journey: ["quick", "standard", "full"].includes(store.get("journey", "standard")) ? store.get("journey", "standard") : "standard",
   parade: ["majors", "always", "off"].includes(store.get("parade", "majors")) ? store.get("parade", "majors") : "majors",
   celebrate: store.get("celebrate", true),
   // Medium is the maximum graphics quality and the default; a saved "high" (the removed preset) is migrated to Medium once. Nothing else is touched.
@@ -3874,6 +3876,7 @@ function buildSetup() {
 function buildSettings() {
   chipRow($("optSound"), [true, false], settings.sound, v => { settings.sound = v; store.set("sound", v); if (!v && audio.on) location.reload(); }, v => v ? "On" : "Off");
   chipRow($("optShadow"), [true, false], settings.shadows, v => { settings.shadows = v; store.set("shadows", v); renderer.shadowMap.enabled = v; sun.castShadow = v; scene.traverse(o => { if (o.material) o.material.needsUpdate = true; }); }, v => v ? "On" : "Off");
+  chipRow($("optJourney"), ["quick", "standard", "full"], settings.journey, v => { settings.journey = v; store.set("journey", v); }, v => ({ quick: "Quick · straight to the race", standard: "Standard · short scenes", full: "Full · do it all" })[v]);
   chipRow($("optParade"), ["majors", "always", "off"], settings.parade, v => { settings.parade = v; store.set("parade", v); }, v => ({ majors: "Feature races", always: "Every race", off: "Off" })[v]);
   chipRow($("optCeleb"), [true, false], settings.celebrate, v => { settings.celebrate = v; store.set("celebrate", v); }, v => v ? "On" : "Off");
   chipRow($("optQuality"), ["medium", "auto", "low"], settings.quality, v => { settings.quality = v; store.set("quality", v); if (typeof GFX !== "undefined") GFX.applyQuality(); }, v => ({ auto: "Auto (adapts, never above Medium)", medium: "Medium (best, recommended)", low: "Low (integrated graphics)" })[v]);
@@ -4300,7 +4303,7 @@ function startRace(cfg) {
   camMode = settings.cam; cam.shotIdx = -1; BC.shot = null; cam.bfov = 0; $("camLabel").textContent = CAM_NAMES[camMode];
   cfg.hooks = raceHooks; cfg.going = cfg.going || settings.going;
   clearToasts(); lastRank = 0; lbPrev = {}; lbChg = {}; sit.wasBoxed = false; sit.tiring = false; sit.clearT = 0; sit.phase = ""; sit.gl0 = 0; sit.glT = 0; sit.balLv = 0; sit.balCd = 0; for (const k in sit.cd) sit.cd[k] = 0; RP.on = false; $("replayUI").hidden = true;
-  race = new Race(cfg); gateGroup.visible = true;
+  race = new Race(cfg); gateGroup.visible = true; if (cfg.career && typeof JOURNEY !== "undefined") JOURNEY.apply(race);
   riderInput.effort = race.player.effort;
   buildGates(race.route, race.gateCount);
   buildMarkers(race.route, race.dist);
@@ -4767,6 +4770,7 @@ else boot();
 <script src="stable3d.js"></script>
 <script src="scenes.js"></script>
 <script src="farm-world.js"></script>
+<script src="farm-rig.js"></script>
 <script src="farm-build.js"></script>
 <script src="farm-trees.js"></script>
 <script src="farm-ground.js"></script>
@@ -4788,6 +4792,8 @@ else boot();
 <script src="farm-wash.js"></script>
 <script src="farm-work.js"></script>
 <script src="farm-actors.js"></script>
+<script src="raceday-grounds.js"></script>
+<script src="raceday-journey.js"></script>
 <script src="farm.js"></script>
 <script src="career-core.js"></script>
 <script src="ambition.js"></script>

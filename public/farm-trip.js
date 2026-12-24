@@ -71,6 +71,7 @@ const FARMTRIP = (() => {
       if (u >= 0.97) F.fig.root.visible = false;
     } else if (ph === "drive") {
       const u = clamp01(S.pt / d), s2 = ease(u), p = S.curve.getPointAt(clamp01(s2)), tg = S.curve.getTangentAt(clamp01(Math.min(0.999, s2)));
+      { const U = S.rig.userData, t2 = S.curve.getTangentAt(clamp01(Math.min(1, s2 + 0.05))), bend = Math.atan2(Math.sin(Math.atan2(-t2.z, t2.x) - Math.atan2(-tg.z, tg.x)), Math.cos(Math.atan2(-t2.z, t2.x) - Math.atan2(-tg.z, tg.x))); if (U.spin) { U.spin((s2 - (S.ls || 0)) * S.curveLen); U.steer(bend, bend * 0.7); } S.ls = s2; }
       S.rig.position.set(p.x, F.heightAt(p.x, p.z), p.z); S.rig.rotation.y = Math.atan2(-tg.z, tg.x); F.sunFollow(p.x, p.z);
     } else if (ph === "out") { const u = clamp01(S.pt / d); F.fade(String(ease(u))); if (u >= 1 && !S.over) { S.over = true; finish(); return; } }
     if (!S) return; camera(dt);
@@ -84,7 +85,7 @@ const FARMTRIP = (() => {
   function abort() {
     if (!S) return; const F = S.F;
     try { F.scene.remove(S.hs); disposeHorse(S.hs); } catch (e) {}
-    S.rig.position.set(L().float.x, 0, L().float.z); S.rig.rotation.set(0, 0, 0); S.hinge.rotation.z = 0.296;
+    S.rig.position.set(L().float.x, 0, L().float.z); S.rig.rotation.set(0, 0, 0); S.hinge.rotation.z = 0.296; if (S.rig.userData.reset) S.rig.userData.reset();
     if (S0hidden) S0hidden.visible = true; S0hidden = null;
     F.fade(0); F.skipHint(false); F.setPrompt(""); F.endTrip(); S = null;
   }

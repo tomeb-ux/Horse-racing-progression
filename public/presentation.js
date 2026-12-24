@@ -266,6 +266,7 @@ const PRESENT = (() => {
   function flagship(cfg) { return cfg && (cfg.track === "randwick" || cfg.track === "flemington"); }
   function wantParade(cfg) {
     if (!flagship(cfg) || (typeof MPC === "function" && MPC()) || setting() === "off" || window.__noPresent) return false;
+    if (typeof JOURNEY !== "undefined" && JOURNEY.sawYard()) { JOURNEY.clearYard(); return false; }      // you have just ridden round the yard yourself
     if (setting() === "always") return true;
     return !!(cfg.career && (cfg.career.major || cfg.career.crown));
   }

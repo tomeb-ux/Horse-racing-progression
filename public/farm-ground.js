@@ -203,5 +203,5 @@ const FARMGROUND = (() => {
       },
     };
   }
-  return { assemble, heightAt, SPL };
+  return { sky, assemble, heightAt, SPL };
 })();

@@ -29,7 +29,7 @@ const FARMDRIVE = (() => {
   }
   function stop(quiet) {
     if (hud) { hud.remove(); hud = null; }
-    if (S) { S.rig.rotation.order = "XYZ"; S.rig.rotation.set(0, 0, 0); S = null; }
+    if (S) { if (S.rig.userData.reset) S.rig.userData.reset(); S.rig.rotation.order = "XYZ"; S.rig.rotation.set(0, 0, 0); S = null; }
     if (!quiet) F && F.setBusy(false);
   }
   // push one circle out of every collider; returns the push that was applied
@@ -67,6 +67,7 @@ const FARMDRIVE = (() => {
     // the body: sits on the land (pitch from the slope), pitches with acceleration, rolls in a corner
     const hF = F.heightAt(S.x + f[0] * 8.4, S.z + f[1] * 8.4), hR = F.heightAt(S.x, S.z), pitch = Math.atan2(hF - hR, WB), acc = (v - (S.vPrev || 0)) / Math.max(dt, 1e-3); S.vPrev = v;
     S.pitch += (pitch - 0.006 * clamp(acc, -6, 6) - S.pitch) * Math.min(1, dt * 6); const lat = v * Math.tan(S.steer) / WB * v; S.roll += (clamp(-lat * 0.006, -0.05, 0.05) - S.roll) * Math.min(1, dt * 5);
+    { const U = S.rig.userData; S.art = (S.art || 0) + (S.steer * 0.62 - (S.art || 0)) * Math.min(1, dt * (0.6 + Math.abs(v) * 0.5)); if (U.steer) { U.steer(S.steer * 0.9, S.art); U.spin(v * dt); U.lights(0.15, (sB && v > 0.2) || hb); } }   // the ute leads the float round a corner: it bends at the tow ball
     S.rig.position.set(S.x, hR, S.z); S.rig.rotation.set(S.roll, S.ang, S.pitch);
     F.sunFollow(S.x + f[0] * 6, S.z + f[1] * 6); S.maxV = Math.max(S.maxV, v);
     if (hud) { const e = hud.querySelector("#fdSpd"); const sp = Math.round(Math.abs(v) * 3.6); if (e.textContent !== String(sp)) e.textContent = sp; }
