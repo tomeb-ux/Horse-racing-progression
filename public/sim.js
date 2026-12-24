@@ -389,6 +389,7 @@ function speedCurve(e) { return 0.42 + 0.58 * Math.pow(Math.max(0, e), 0.55); }
    F fatigue   : accumulated, never recovers in-race; erodes speed, accel & response
    SR reserve  : anaerobic finishing burst, unlocked by high effort / urging / driving
    ===================================================================== */
+const FLOW_MID = 0.63;
 class Horse {
   constructor(def, lane, isPlayer, raceDist, diffKey, going, rng, assistOn) {
     this.def = def; this.lane = lane; this.isPlayer = isPlayer; this.raceDist = raceDist;
@@ -429,6 +430,8 @@ class Horse {
     this.steerIn = null; this.steerAssist = true; this.sideBlocked = 0; this.steerHoldT = 0; this.steerSide = 0;
     this.driveT = 0; this.driveEff = 1; this.jumpPush = 0; this.nudgeT = 0; this.nudgeTo = 0; this.kicks = 0; this.kickLastStride = -1; this.mashN = 0;
     this.lungeT = null; this.lungeTtl = null; this.lungeAim = null; this.lungeHurt = false;
+    // the partnership (ridden horses only): flow 0 = at odds with the rider … 1 = in perfect rhythm. rough: recent disruption from the saddle
+    this.flow = 0.5; this.rough = 0; this.flowE = null; this.flowS = 0; this.gather = 0; this.gatherIn = false; this.gatherCD = 0; this.readyT = 0; this.readyK = 0; this.qT = 0; this.halfT = 0; this.halfCD = 0; this.respT = 0;
     this._p0 = 0; this._l0 = 0; this._f0 = 0; this._vOk = false;   // the renderer's interpolation state (numbers from the start: stable shape, no boxing)
     // balance & incidents (see Horse.balance): 1 = perfectly balanced
     this.stab = 1; this.stress = 0; this.aDem = 0; this.latMsPrev = 0; this.ctrlT = 0; this.incCool = 0; this.stumV = 0; this.contactCool = 0; this.lean = 0;
@@ -457,6 +460,29 @@ class Horse {
     this.jumpPush = Math.max(0, this.jumpPush - 0.06); this.S = Math.max(0, this.S - 0.4);
     return { kind: "stride", res: "off", a, n: this.kicks };
   }
+  /* Rhythm. A horse finds its own rhythm when it is left to travel: even pace, a smooth line, a quiet hand. Keenness, tiredness, lost balance and
+     testing ground work against it, and so do repeated changes of mind and hard checks. The effect is deliberately small (FLOW_MID is a
+     typical ride, where it is worth nothing): it rewards good hands, it is not another bar to fill. AI riders do not use it. */
+  updateFlow(dt) {
+    if (this.flowE == null) this.flowE = this.effort;
+    const d = Math.abs(this.effort - this.flowE); this.flowE += (this.effort - this.flowE) * Math.min(1, dt * 1.5);      // easing gradually costs nothing; sawing at it does
+    this.rough += (Math.max(0, d - 0.07) * 1.1 + (this.restrain ? 0.85 : 0) + (this.penT > 0 ? 0.5 : 0) + (this.urgeHeat > 3.2 ? 0.3 : 0)) * dt;
+    const sd = this.steerIn ? Math.sign(this.steerIn) : 0;
+    if (sd && this.flowS && sd !== this.flowS) this.rough += 0.16; if (sd) this.flowS = sd;                                    // weaving
+    if (this.onBend && Math.abs(this.latV) > 0.45) this.rough += 0.25 * dt;                                                   // shifting about through a bend
+    this.rough = clamp(this.rough - 0.2 * dt * (1 + this.temper), 0, 1);
+    const T = clamp(0.50 + 0.16 * this.temper + 0.14 * this.relax + 0.1 * (1 - Math.min(1, Math.abs(this.effort - this.eAct) * 4)) - 0.4 * this.keen - 0.3 * this.F / 100 - 0.5 * (1 - this.stab) - 0.10 * ((this.going.slip || 1) - 1) - (this.blocked ? 0.12 : 0) - 0.75 * this.rough, 0, 1);
+    this.flow += (T - this.flow) * Math.min(1, dt * (T > this.flow ? 0.3 : 1.1));
+    // prepare a move (advanced riding): gather the horse, then ask — the answer comes sooner. It costs a little ground and energy.
+    this.gatherCD = Math.max(0, this.gatherCD - dt); this.halfCD = Math.max(0, this.halfCD - dt); this.halfT = Math.max(0, this.halfT - dt); this.respT = Math.max(0, this.respT - dt);
+    const ok = this.gatherIn && !this.drive && !this.restrain && this.gatherCD <= 0 && this.S > 8;
+    if (ok) this.gather = Math.min(1, this.gather + dt / 1.1);
+    else if (this.gather > 0) { if (this.gather > 0.5) { this.readyT = 2.2; this.readyK = this.gather; this.gatherCD = 9; } this.gather = 0; }
+    this.readyT = Math.max(0, this.readyT - dt);
+    if (this.effort > this.eAct + 0.06 && this.accel > 0.35 && this.F < 60) this.respT = 0.8;
+  }
+  // a half-halt: a short squeeze on the rein (advanced riding: tap Q). It steadies without costing speed, if it is not overdone
+  halfHalt() { if (this.halfCD > 0) { this.rough = Math.min(1, this.rough + 0.12); return false; } this.halfCD = 3; this.halfT = 0.5; this.keen = Math.max(0, this.keen - 0.14); this.rough *= 0.5; this.stab = Math.min(1, this.stab + 0.06); return true; }
   // time to the line at the current speed (the lunge is timed against this)
   ttl() { return Math.max(0, this.raceDist - this.progress) / Math.max(1, this.v); }
   lungeExt() { const t = this.lungeT; if (t == null) return 0; return t < LUNGE_UP ? t / LUNGE_UP : t < LUNGE_HOLD ? 1 : Math.max(0, 1 - (t - LUNGE_HOLD) / (LUNGE_END - LUNGE_HOLD)); }
@@ -598,6 +624,7 @@ class Horse {
     if (this.drive) { this.driveT += dt * (remainM > 600 ? 1.6 : 1); eT = Math.max(eT, 0.97); if (remainM > 600) this.urgeHeat += 0.35 * dt; }
     else this.driveT = Math.max(0, this.driveT - 0.5 * dt);
     this.driveEff = clamp(1.15 - this.driveT / 9, 0.45, 1);
+    if (!this.bot) this.updateFlow(dt); const fl = this.bot ? 0 : clamp((this.flow - FLOW_MID) * 2, -1, 1);
     const cf0 = this.comfort();
     // keenness: traffic, being held back, or being checked makes a hot horse pull; cover in front and settling calm it
     let near = 0;
@@ -628,6 +655,7 @@ class Horse {
     rUp *= 1 - 0.38 * RP.diesel;                               // a diesel takes longer to wind up
     if (this.jumpPush > 0 && race.clock < 6) rUp *= 1 + 0.6 * this.jumpPush;
     if (inFinal) rUp *= 1 + 0.6 * this.mom;
+    if (!this.bot) { rUp *= 1 + 0.12 * fl; if (this.readyT > 0) rUp *= 1 + 0.45 * this.readyK; }
     if (this.S < 15) rUp *= 0.45 + this.S / 27;
     rUp *= 1 - 0.4 * this.relax;                               // slower to pick up when relaxed
     if (eT > this.eAct) this.eAct = Math.min(eT, this.eAct + rUp * dt);
@@ -674,6 +702,7 @@ class Horse {
       if (this.knack.cond === "back" && this.kn.back600 == null && this.rank > race.horses.length / 2) drain *= 0.9;
     }
     drain *= 1 + 0.25 * sour;
+    if (!this.bot) drain *= (1 - 0.03 * fl) * (1 + 0.05 * this.gather);
     if (this.relax > 0 && e <= cf + 0.06) drain *= 1 - 0.1 * this.relax;    // travelling relaxed is more efficient
     drain *= 1 + 0.22 * this.keen;                             // fighting the rider: head up, pulling — energy wasted, no extra speed
     if (race.clock > 6) drain += Math.max(0, this.accel) * 0.25 * this.drainScale;   // accelerating costs energy: braking and re-accelerating is wasteful
@@ -719,6 +748,7 @@ class Horse {
     if (this.jumpPush > 0 && race.clock < 6) vT *= 1 + 0.06 * this.jumpPush * clamp(1 - (race.clock - 2.5) / 3.5, 0, 1);   // pushed into its stride, it runs on harder for the first strides               // your horse: ease right off and it pulls up to a stop at 0%
     vT = Math.min(vT, this.vmax * 1.09 * this.going.v);        // a hard physical ceiling, whatever the riding
     if (this.penT > 0) vT *= 0.985;                            // unbalanced by a wild tap
+    if (this.gather > 0) vT *= 1 - 0.012 * this.gather;
     if (this.restrain) vT = Math.min(vT, this.v - 1.8);       // the check itself
     // chaos: the AI field runs as a tight bunch — a horse off the back of the pack is let roll a little quicker, one
     //  off the front is held a little, so gaps close up. Small and bounded (≤6%), so it's still a proper race; off in
@@ -2144,6 +2174,10 @@ function applyRiderInput(race, h, inp, dt) {
   h.drive = !!inp.drive && h.started && !h.finished;
   h.settle = !!inp.settle && !inp.check;
   h.restrain = !!inp.check && h.started && !h.finished;
+  if (inp.tech) {                                                 // advanced riding: a short touch on Q is a half-halt, holding it is a full check; F gathers the horse
+    if (h.restrain) { h.qT += dt; if (h.qT < 0.24) h.restrain = false; } else { if (h.qT > 0 && h.qT < 0.24) h.halfHalt(); h.qT = 0; }
+    h.gatherIn = !!inp.gather && h.started && !h.finished;
+  } else { h.qT = 0; h.gatherIn = false; }
   h.steerAssist = !inp.adv;
   h.steerIn = race.state === "running" && h.started && !h.finished ? clamp(inp.steer | 0, -1, 1) : 0;
 }
