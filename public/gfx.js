@@ -273,11 +273,11 @@ const GFX = (() => {
     const T = turfTextures();
     const m = new THREE.MeshStandardMaterial({ color: tint || (kind === "track" ? 0xd8e6c8 : kind === "lawn" ? 0xd4e2c0 : 0xc8d4b0), roughness: 0.92, metalness: 0, map: T.turf, normalMap: T.turfN });
     m.normalScale.set(0.68, 0.68); m.userData.dry = m.color.clone(); m.userData.rough = m.roughness; A.turf.push(m); if (A.wet) { m.color.multiplyScalar(1 - 0.24 * A.wet); m.roughness -= 0.36 * A.wet; }
-    const U = { uMacro: { value: T.macro }, uStripe: { value: kind === "track" ? 1 : 0 }, uLawn: { value: kind === "lawn" ? 1 : 0 }, uWetT: WETU };
+    const U = { uMacro: { value: T.macro }, uStripe: { value: kind === "track" ? 1 : 0 }, uLawn: { value: kind === "lawn" ? 1 : 0 }, uRough: { value: kind === "ground" ? 1 : 0 }, uWetT: WETU };
     m.onBeforeCompile = sh => {
       Object.assign(sh.uniforms, U);
       sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vWP;").replace("#include <worldpos_vertex>", "#include <worldpos_vertex>\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz;");
-      sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vWP; uniform sampler2D uMacro; uniform float uStripe, uLawn, uWetT; float ffPud = 0.0;" + PERTURB)
+      sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vWP; uniform sampler2D uMacro; uniform float uStripe, uLawn, uRough, uWetT; float ffPud = 0.0;" + PERTURB)
         .replace("#include <map_fragment>", `
           vec2 wuv = vWP.xz / 3.2;
           vec4 tA = mapTexelToLinear(texture2D(map, wuv)), tB = mapTexelToLinear(texture2D(map, vWP.xz / 11.0 + vec2(0.37, 0.71)));
@@ -303,7 +303,11 @@ const GFX = (() => {
           }
           #endif
           if (uLawn > 0.5) { vec2 r = vWP.xz / 9.0; band = step(0.5, fract((r.x + r.y) * 0.5)) * 2.0 - 1.0; tcol *= 1.0 + 0.06 * band; }
-          ffPud = uWetT * smoothstep(0.50, 0.72, mac2 * 0.55 + mac * 0.45); tcol *= 1.0 - 0.28 * ffPud; tcol = mix(tcol, vec3(dot(tcol, vec3(0.30, 0.59, 0.11))) * vec3(1.06, 1.0, 0.80), 0.16);
+          // unmown ground beyond the course: seasonal patches of olive, straw and longer dark grass at several scales
+          if (uRough > 0.5) { float mcA = texture2D(uMacro, vWP.xz / 820.0 + 0.21).r, mcB = texture2D(uMacro, vWP.xz / 23.0).r; float dry2 = smoothstep(0.40, 0.72, mcA * 0.55 + mac * 0.35 + mcB * 0.14), lush = smoothstep(0.52, 0.30, mac * 0.6 + mac2 * 0.4);
+            tcol = mix(tcol, vec3(dot(tcol, vec3(0.35, 0.55, 0.10))) * vec3(1.55, 1.24, 0.66), dry2 * 0.62); tcol *= 1.0 - 0.24 * lush; tcol *= 0.93 + 0.16 * mcB; }
+          else { float mcC = texture2D(uMacro, vWP.xz / 17.0 + 0.4).r; tcol = mix(tcol, tcol * vec3(1.16, 1.02, 0.80), smoothstep(0.50, 0.74, mac * 0.45 + mac2 * 0.3 + mcC * 0.25) * 0.55); tcol *= 0.95 + 0.10 * mcC; }   // drier crowns and thicker hollows in the turf itself
+          ffPud = uWetT * smoothstep(0.50, 0.72, mac2 * 0.55 + mac * 0.45); tcol *= 1.0 - 0.28 * ffPud; tcol = mix(tcol, vec3(dot(tcol, vec3(0.30, 0.59, 0.11))) * vec3(1.10, 1.0, 0.72), 0.30);
           diffuseColor.rgb *= tcol;`)
         .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
           roughnessFactor = mix(roughnessFactor, 0.16, ffPud * 0.75);      // rain lying in the hollows catches the sky`)
@@ -311,7 +315,7 @@ const GFX = (() => {
           vec3 mapN = texture2D(normalMap, wuv).xyz * 2.0 - 1.0; mapN.xy *= normalScale * (1.0 - 0.7 * ffPud);
           normal = ffPerturb(-vViewPosition, normal, mapN, wuv);`);
     };
-    m.customProgramCacheKey = () => "ffturf2";
+    m.customProgramCacheKey = () => "ffturf3";
     return m;
   }
 

@@ -22,6 +22,7 @@ swap('<script src="voice.js"></script>', inline('voice.js'));
 swap('<script src="atmosphere.js"></script>', inline('atmosphere.js'));
 swap('<script src="gfx.js"></script>', inline('gfx.js'));
 swap('<script src="mp.js"></script>', inline('mp.js'));
+swap('<script src="landscape.js"></script>', inline('landscape.js'));
 swap('<script src="venues.js"></script>', inline('venues.js'));
 swap('<script src="weatherfx.js"></script>', inline('weatherfx.js'));
 // recorded sound effects (~0.5 MB of MP3, base64)

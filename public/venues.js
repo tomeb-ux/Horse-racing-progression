@@ -321,21 +321,17 @@ const VENUES = (() => {
     { const cj = Object.values(trk.chutes)[0]; if (cj) { const m = new THREE.Mesh(new THREE.BoxGeometry(7, 1.8, 0.15), boardMat("SPRINT CHUTE", "#0f3b2a", "#ffffff", 512, 128, 52)); m.position.set(cj.x - cj.hx * 120 + cj.nx * (W + 5), 3, cj.z - cj.hz * 120 + cj.nz * (W + 5)); m.rotation.y = Math.atan2(cj.hx, cj.hz) + Math.PI / 2; G.add(m); } }
     // ---- landscaping: infield trees in clusters, Centennial Park figs beyond the top end, street trees, hedges
     const trees = [];
-    for (let k = 0; k < 2600 && trees.length < 170; k++) {
-      const x = C.cx + (rng() - 0.5) * 1000, z = C.cz + (rng() - 0.5) * 520;
-      if (!C.inside(x, z)) continue;
-      let ok = true; for (let s = 0; s < lap; s += 15) { const p = pt(s, -30, Q); if ((p.x - x) ** 2 + (p.z - z) ** 2 < 42 * 42) { ok = false; break; } } if (!ok) continue;
-      const clump = rng() < 0.6; trees.push({ x, z, s: 0.8 + rng() * 0.6, sp: clump ? "gum" : rng() < 0.5 ? "fig" : "plane" });
-    }
-    for (let s = 0; s < lap; s += 11) {
-      if (s > lap - 540 || s < 170) continue;                                                   // keep the grandstand side open
-      const p = pt(s, W + 45 + rng() * 30, {}); trees.push({ x: p.x, z: p.z, s: 0.9 + rng() * 0.6, sp: s > trk.marks.topTurn && s < trk.marks.topTurn_end + 100 ? "fig" : rng() < 0.55 ? "gum" : "plane" });
-      if (rng() < 0.6) { const q = pt(s + 5, W + 85 + rng() * 60, {}); trees.push({ x: q.x, z: q.z, s: 0.9 + rng() * 0.7, sp: rng() < 0.4 ? "fig" : "gum" }); }
-    }
+    const LP = LANDSCAPE.plan(trk, Object.values(trk.chutes || {})), openS = q => q > lap - 540 || q < 170;
+    trees.push(...LANDSCAPE.copses(LP, (x, z) => C.inside(x, z), 26, 66, [["gum", 0.5], ["fig", 0.25], ["plane", 0.25]], rng, 8));
+    trees.push(...LANDSCAPE.groves(LP, { s0: trk.marks.topTurn - 60, s1: trk.marks.topTurn_end + 160, off0: W + 32, off1: W + 130, n: 22, sp: [["fig", 0.8], ["gum", 0.2]], size: [2, 9], skip: openS }, rng));    // Centennial Park
+    trees.push(...LANDSCAPE.groves(LP, { s0: 170, s1: lap - 540, off0: W + 26, off1: W + 72, n: 34, sp: [["gum", 0.55], ["plane", 0.25], ["fig", 0.2]], size: [1, 8], skip: openS }, rng));
+    trees.push(...LANDSCAPE.groves(LP, { s0: 170, s1: lap - 540, off0: W + 84, off1: W + 150, n: 34, sp: [["gum", 0.6], ["fig", 0.4]], size: [2, 10], skip: openS }, rng));
+    trees.push(...LANDSCAPE.groves(LP, { s0: 0, s1: lap, off0: W + 170, off1: W + 560, n: 90, sp: [["gum", 0.5], ["fig", 0.25], ["plane", 0.25]], size: [2, 10], skip: q => q > lap - 420 || q < 120 }, rng));
     for (let s = lap - 520; s < lap + 160; s += 22) { const p = pt(s, W + 190 + rng() * 20, {}); trees.push({ x: p.x, z: p.z, s: 0.9 + rng() * 0.4, sp: rng() < 0.3 ? "palm" : "plane" }); }
     GFX.plantTrees(G, trees);
     // suburban Sydney: terracotta-roofed houses behind the back straight, the city skyline to the north-west
-    suburbs(G, trk, trk.marks.back - 250, trk.marks.back_end + 350, W + 150, W + 420, 260, rng, 0xa85a3c);
+    LANDSCAPE.dress(G, trk, { style: "provincial", hill: 0x5f7359, h: 44, r: 1700, seed: 71, chutes: Object.values(trk.chutes || {}), traffic: 26, open: openS, service: -54.5 });
+    suburbs(G, trk, trk.marks.back - 250, trk.marks.back_end + 350, W + 150, W + 420, 260, rng, 0xa85a3c, LP);
     skyline(G, C.cx, C.cz, -2.35, 0.65, 3900, 4600, 60, rng, { needle: true });
     // ---- crowd
     G.userData.crowdSpots = spots;
@@ -438,12 +434,15 @@ const VENUES = (() => {
     { const riv = new THREE.Mesh(ribbon(pt, trk.marks.topTurn - 200, trk.marks.back_end + 200, W + 150, W + 182, -0.02, -0.02, 160, 1), mm.water); riv.receiveShadow = true; G.add(riv);
       const bank = new THREE.Mesh(ribbon(pt, trk.marks.topTurn - 200, trk.marks.back_end + 200, W + 140, W + 150, 0, -0.01, 160, 1), mm.gravel); G.add(bank); }
     const trees = [];
-    for (let s = trk.marks.topTurn - 200; s < trk.marks.back_end + 200; s += 9) { for (const off of [W + 120 + rng() * 22, W + 195 + rng() * 40]) { const p = pt(s, off, {}); trees.push({ x: p.x, z: p.z, s: 0.95 + rng() * 0.6, sp: "gum" }); } }
-    for (let k = 0; k < 2400 && trees.length < 260; k++) { const x = C.cx + (rng() - 0.5) * 1100, z = C.cz + (rng() - 0.5) * 520; if (!C.inside(x, z) || lake.keepOut(x, z)) continue; let ok = true; for (let s = 0; s < lap; s += 15) { const p = pt(s, -20, Q); if ((p.x - x) ** 2 + (p.z - z) ** 2 < 38 * 38) { ok = false; break; } } if (!ok) continue; trees.push({ x, z, s: 0.8 + rng() * 0.6, sp: rng() < 0.55 ? "plane" : rng() < 0.6 ? "gum" : "cypress" }); }
+    const LP = LANDSCAPE.plan(trk, Object.values(trk.chutes || {})), openS = q => q > lap - 560 || q < 220;
+    trees.push(...LANDSCAPE.groves(LP, { s0: trk.marks.topTurn - 200, s1: lap - 560, off0: W + 26, off1: W + 170, n: 88, sp: [["gum", 0.86], ["cypress", 0.14]], size: [3, 13], skip: openS }, rng));   // river red gums along the Maribyrnong
+    trees.push(...LANDSCAPE.groves(LP, { s0: 0, s1: lap, off0: W + 200, off1: W + 640, n: 90, sp: [["gum", 0.6], ["plane", 0.3], ["cypress", 0.1]], size: [3, 12], skip: q => q > lap - 420 || q < 120 }, rng));
+    trees.push(...LANDSCAPE.copses(LP, (x, z) => C.inside(x, z) && !lake.keepOut(x, z), 34, 52, [["plane", 0.5], ["gum", 0.3], ["cypress", 0.2]], rng, 7));
     for (let s = lap - 520; s < lap + 200; s += 16) { const p = pt(s, W + 250 + rng() * 30, {}); trees.push({ x: p.x, z: p.z, s: 1 + rng() * 0.4, sp: rng() < 0.25 ? "palm" : "plane" }); }
     trees.push(...lake.trees);
     GFX.plantTrees(G, trees);
-    suburbs(G, trk, trk.marks.homeTurn - 200, trk.marks.homeTurn_end + 100, W + 260, W + 480, 160, rng, 0x8e6a5a);
+    LANDSCAPE.dress(G, trk, { style: "provincial", hill: 0x65785c, h: 38, r: 1700, seed: 83, chutes: Object.values(trk.chutes || {}), traffic: 26, open: openS, service: -27 });
+    suburbs(G, trk, trk.marks.homeTurn - 200, trk.marks.homeTurn_end + 100, W + 260, W + 480, 160, rng, 0x8e6a5a, LP);
     skyline(G, C.cx, C.cz, 0.35, 0.7, 4000, 4700, 70, rng, { crown: true });
     G.userData.crowdSpots = spots;
     G.userData.crowd = buildCrowd(G, spots, trk, rng, 1, 0.6);
@@ -593,10 +592,10 @@ const VENUES = (() => {
       box(T, trim, 0, 3.25, infield ? 4 : -4, w + 0.1, 0.3, 9.1, false); G.add(T); }
   }
   // low-rise suburbs: houses with pitched roofs (instanced walls + roofs)
-  function suburbs(G, trk, s0, s1, off0, off1, n, rng, roofHex) {
+  function suburbs(G, trk, s0, s1, off0, off1, n, rng, roofHex, LP) {
     const walls = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ map: houseTex(), roughness: 0.85 }), n), roofG = new THREE.ConeGeometry(0.75, 1, 4); roofG.rotateY(Math.PI / 4);
     const roofs = new THREE.InstancedMesh(roofG, std(roofHex, 0.75), n), dm = new THREE.Object3D(), c = new THREE.Color();
-    for (let i = 0; i < n; i++) { const s = s0 + (s1 - s0) * rng(), p = trk.point(s, off0 + (off1 - off0) * rng(), {}); const w = 9 + rng() * 6, d = 11 + rng() * 6, h = 3.2 + rng() * 2.8, rot = Math.atan2(-p.hz, p.hx);
+    for (let i = 0; i < n; i++) { let s, p; for (let q = 0; q < 6; q++) { s = s0 + (s1 - s0) * rng(); p = trk.point(s, off0 + (off1 - off0) * rng(), {}); if (!LP || LP.free(p.x, p.z, 11)) break; } if (LP) LP.taken.push({ x: p.x, z: p.z, r: 7 }); const w = 9 + rng() * 6, d = 11 + rng() * 6, h = 3.2 + rng() * 2.8, rot = Math.atan2(-p.hz, p.hx);
       dm.position.set(p.x, h / 2, p.z); dm.rotation.set(0, rot, 0); dm.scale.set(w, h, d); dm.updateMatrix(); walls.setMatrixAt(i, dm.matrix); walls.setColorAt(i, rng() < 0.45 ? c.setHSL(0.03, 0.45, 0.42 + rng() * 0.1) : c.setHSL(0.09, 0.15 + rng() * 0.2, 0.62 + rng() * 0.2));
       dm.position.set(p.x, h + 1.4, p.z); dm.scale.set(w * 1.05, 2.8, d * 1.05); dm.updateMatrix(); roofs.setMatrixAt(i, dm.matrix); roofs.setColorAt(i, c.setHSL(0.04, 0.4 + rng() * 0.2, 0.32 + rng() * 0.12)); }
     [walls, roofs].forEach(m => { m.castShadow = false; m.receiveShadow = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; G.add(m); });
@@ -700,10 +699,14 @@ const VENUES = (() => {
     spots.push(...lawnSpots(tr, 0, 40, W + 3, W + 10, 0.05, rng, 0.5));
     // ---- the view: gums (or poplars) round the outside, a few in the infield, low hills on the horizon
     const trees = [];
-    for (let s = 0; s < lap; s += (LK.step || 16)) { if (s > lap - 150 && s < lap - 2) continue; const p = pt(s, W + 24 + rng() * 46, {}); trees.push({ x: p.x, z: p.z, s: 0.8 + rng() * 0.7, sp: pickSp(LK.trees, rng()) }); }
-    for (let k = 0; k < 400 && trees.length < LK.treeN; k++) { const x = C.cx + (rng() - 0.5) * 520, z = C.cz + (rng() - 0.5) * 220; if (!C.inside(x, z)) continue; let ok = true; for (let s = 0; s < lap; s += 20) { const p = pt(s, -22, Q); if ((p.x - x) ** 2 + (p.z - z) ** 2 < 30 * 30) { ok = false; break; } } if (ok && rng() < 0.35) trees.push({ x, z, s: 0.8 + rng() * 0.5, sp: pickSp(LK.trees, rng()) }); }
+    const LP = LANDSCAPE.plan(tr), dens = LK.step ? 0.55 : 1, noStand = q => q > lap - 175 || q < 25;
+    if (LK.water) LP.taken.push({ x: C.cx, z: C.cz, r: 74 });
+    trees.push(...LANDSCAPE.groves(LP, { s0: 0, s1: lap, off0: W + 30, off1: W + 95, n: Math.round(lap / 46 * dens), sp: LK.trees, size: [1, 11], skip: noStand }, rng));
+    trees.push(...LANDSCAPE.groves(LP, { s0: lap - 220, s1: lap + 90, off0: W + 74, off1: W + 130, n: 8, sp: LK.trees, size: [2, 9] }, rng));      // shelter behind the stand
+    trees.push(...LANDSCAPE.copses(LP, C.inside, Math.round(9 * dens), 30, LK.trees, rng, 7));
     GFX.plantTrees(G, trees);
-    const hm = lam(LK.hill); for (let i = 0; i < 9; i++) { const a = i / 9 * Math.PI * 2 + rng(), r = 1200 + rng() * 500, h = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 6), hm); h.scale.set(260 + rng() * 200, (28 + rng() * 40) * LK.hillH, 220 + rng() * 160); h.position.set(C.cx + Math.cos(a) * r, -6, C.cz + Math.sin(a) * r); G.add(h); }
+    { const gr = new THREE.Mesh(ribbon(pt, 0, lap, -12.4, -9.2, 0.004, 0.004, Math.round(lap / 5), 1), M().sand); gr.receiveShadow = true; G.add(gr); }                    // the service track inside the rail
+    LANDSCAPE.dress(G, tr, { style: LK.name, seed: 500 + v, farmland: true, sp: LK.trees, open: noStand, parks: [[lap - 130, lap - 15, 36, 4, 0.8], [30, 110, 20, 2, 0.55]], service: -10.8 });
     // ---- picnic-race bunting along the stand's fascia (one instanced mesh) and, on the river course, a lake in the infield (one mesh)
     if (LK.bunting) {
       const nF = 34, geo = new THREE.PlaneGeometry(0.55, 0.7), mat = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), im = new THREE.InstancedMesh(geo, mat, nF * 2), dm = new THREE.Object3D(), cols = [0xd7263d, 0xf4d35e, 0x1b998b, 0xffffff, 0x2e86ab]; let n = 0;
@@ -733,6 +736,15 @@ const VENUES = (() => {
   const isNight = () => { try { const t = GFX.atmo && GFX.atmo.tod; return t === "dusk" || t === "evening"; } catch (e) { return false; } };
   function syncFlood() { if (!current) return; if (!current.userData.flood && current.userData.trk) floodlights(current, current.userData.trk); const f = current.userData.flood; if (f) f.visible = isNight(); }
 
+  // the original course (Quick Race default) gets the same surroundings
+  function dressGeneric(G, trk) {
+    const F0 = trk.finishD || 0, tr = { id: "generic", W: trk.W, lap: trk.lap, point: (s, off, out) => trk.point(F0 + s, off, out), marks: {} };
+    const gr = new THREE.Mesh(ribbon(tr.point, 0, tr.lap, -12.4, -9.2, 0.03, 0.03, Math.round(tr.lap / 5), 1), M().sand); gr.receiveShadow = true; G.add(gr);
+    G.children.forEach(c => { if (c.name === "old cloud") c.visible = false; });                    // the sky draws its own clouds now
+    const LP = LANDSCAPE.plan(tr); LP.trees.push(...(venue.trees || []));
+    LANDSCAPE.dress(G, tr, { style: "generic", seed: 640, farmland: true, sp: [["gum", 0.7], ["plane", 0.3]], open: q => q > tr.lap - 330 || q < 200, service: -10.8 });
+  }
+
   // ---------- switching venue ----------
   function use(trk, cfg) {
     if (!BOX) BOX = new THREE.BoxGeometry(1, 1, 1);
@@ -746,7 +758,7 @@ const VENUES = (() => {
         built[key].userData.setTown(vs.town); for (const k in built) built[k].visible = k === key; if (generic) generic.visible = false; current = built[key]; currentId = key;
         GFX.fogRange(FOG0[0], FOG0[1]); const cr = current.userData.crowd, c = cfg.career; if (cr) cr.set(Math.max(RACEDAY.crowdShare(cfg, "country"), c && /picnic|cup|carnival/i.test(c.name || "") ? 0.62 : 0)); swapFinishNear(current.userData.finishNear || []); syncFlood(); return;
       }
-      if (generic) generic.visible = true; if (typeof crowdAnim !== "undefined" && crowdAnim.gpu) crowdAnim.gpu.set(RACEDAY.crowdShare(cfg, "generic")); for (const k in built) built[k].visible = false; current = null; currentId = null; restoreFinishNear(); GFX.fogRange(FOG0[0], FOG0[1]); return;
+      if (generic) { generic.visible = true; if (!generic.userData.landTick) dressGeneric(generic, trk); } if (typeof crowdAnim !== "undefined" && crowdAnim.gpu) crowdAnim.gpu.set(RACEDAY.crowdShare(cfg, "generic")); for (const k in built) built[k].visible = false; current = null; currentId = null; restoreFinishNear(); GFX.fogRange(FOG0[0], FOG0[1]); return;
     }
     if (trk.country) {                                                              // Phase 24: a country course with its own layout: the same country look, laid out along ITS route
       const vs = (cfg && cfg.career && cfg.career.venueStyle) || { variant: 0, town: "Country" }, vi = Math.max(0, Math.min(LOOKS.length - 1, vs.variant | 0)), key = "country" + vi + "_" + trk.id;
@@ -770,6 +782,7 @@ const VENUES = (() => {
   function restoreFinishNear() { if (savedNear && typeof finishNear !== "undefined") { finishNear.length = 0; savedNear.forEach(o => finishNear.push(o)); } }
   let screenT = 0;
   function update(dt) {
+    { const g = current || generic; if (g && g.userData.landTick) g.userData.landTick(Math.min(dt, 0.1)); }
     if (!current) return;
     screenT -= dt; if (screenT > 0) return; screenT = 0.25; syncFlood();
     for (const sc of SCREENS) {
