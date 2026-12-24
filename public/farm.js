@@ -474,6 +474,8 @@ const FARM = (() => {
     }
     guide.update(dt, px, pz, mode);
   }
+  // the property's own animation, plus the float's small parts only when the camera is close to it
+  function worldStep(dt) { world.update(dt, fcam); const r = world.structures && world.structures.rig; if (r && r.userData.detail) r.userData.detail(fcam); }
   function frame(dt) {
     if (active && away()) { JOURNEY.frame(dt); return; }
     if (!built) return;
@@ -485,9 +487,9 @@ const FARM = (() => {
     if (trip) { FARMTRIP.frame(dt); animateNearHorses(dt); renderer.render(fscene, fcam); return; }
     if (FARMDRIVE.on) {                                                // driving the rig: its own camera; the world still updates round the camera
       if (!paused) FARMDRIVE.frame(dt); const st = FARMDRIVE.state; if (st) stepGuide(dt, st.x + Math.cos(st.ang) * 9, st.z - Math.sin(st.ang) * 9, true);
-      world.update(dt, fcam); animateNearHorses(dt); renderer.render(fscene, fcam); if (departT > 0) { departT -= dt; if (departT <= 0) runDepart(); } return;
+      worldStep(dt); animateNearHorses(dt); renderer.render(fscene, fcam); if (departT > 0) { departT -= dt; if (departT <= 0) runDepart(); } return;
     }
-    if (FARMTRAIN.on) { if (!paused) FARMTRAIN.frame(dt); world.update(dt, fcam); animateNearHorses(dt); renderer.render(fscene, fcam); return; }
+    if (FARMTRAIN.on) { if (!paused) FARMTRAIN.frame(dt); worldStep(dt); animateNearHorses(dt); renderer.render(fscene, fcam); return; }
     syncT -= dt; stageT -= dt; if (syncT <= 0) { syncT = 0.5; FARMDAY.sync(); }
     if (stageT <= 0) { stageT = 0.1; const stg = FARMDAY.stage(); if (stg !== lastStage) { lastStage = stg; objective(); } }
     const frozen = blocked();
@@ -526,7 +528,7 @@ const FARM = (() => {
     }
     if (place === "out") stepGuide(dt, P.x, P.z, false);
     const n = frozen || FARMCARE.menuOpen || FARMTRAIN.menuOpen ? null : nearest(); if (n !== near || (n && prompt.hidden)) { near = n; prompt.hidden = !n; } if (n) { const tx = pointText(n); if (prompt.textContent !== tx) prompt.textContent = tx; }
-    if (place === "out") { world.update(dt, fcam); animateNearHorses(dt); }
+    if (place === "out") { worldStep(dt); animateNearHorses(dt); }
     renderer.render(place === "in" ? iscene : fscene, fcam);
   }
 
@@ -538,7 +540,7 @@ const FARM = (() => {
     const lx = Math.cos(a) * 3.4, lz = -Math.sin(a) * 3.4;                 // aim a little to the side so the horse sits right of the menu
     fcam.lookAt(cx - lx * 1.0, 1.75, cz - lz * 1.0 - 4); if (Math.abs(fcam.fov - 46) > 0.01) { fcam.fov = 46; fcam.updateProjectionMatrix(); }
     sunFollow(cx, cz);
-    world.update(dt, fcam); animateNearHorses(dt);
+    worldStep(dt); animateNearHorses(dt);
     if (showHorse) { showHorse.rotation.y += dt * 0.12; animateHorse(showHorse, 0, 0, 0, 0, 0, 0, dt, null); }
     renderer.render(fscene, fcam);
   }

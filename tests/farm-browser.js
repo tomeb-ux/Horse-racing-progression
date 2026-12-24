@@ -23,7 +23,7 @@ let pass = 0, fail = 0; const ok = (c, m) => { if (c) { pass++; console.log(' �
   console.log('\n— the property');
   const L = await p.evaluate(() => { const T = FARM._test, w = T.world(); return { built: FARM.built, colliders: T.colliders.length, segs: T.segs.length, points: T.points.map(q => q.id + '@' + Math.round(q.x) + ',' + Math.round(q.z)), stalls: T.stalls.map(s => Math.round(s.x)), layout: FARMWORLD.L, objects: FARM.info().objects, buildMs: FARM.info().buildMs, hasTerrain: typeof w.heightAt === 'function' }; });
   ok(L.built && L.colliders > 25 && L.segs > 200, `the farm is built: ${L.colliders} buildings/props and ${L.segs} fence/rail sections to collide with (entered in ${enterMs} ms, world build ${Math.round(L.buildMs)} ms on this software renderer)`);
-  ok(L.stalls.join() === '-8,-4,0,4,8' && L.points.some(x => /^office@/.test(x)) && L.points.some(x => /^travel@/.test(x)), `five boxes at x = ${L.stalls.join(', ')}; interaction points: ${L.points.join(' · ')}`);
+  ok(L.stalls.slice(0, 5).join() === '-8,-4,0,4,8' && L.stalls.length === 8 && L.points.some(x => /^office@/.test(x)) && L.points.some(x => /^travel@/.test(x)), `five boxes in the main block and three in the west wing, at x = ${L.stalls.join(', ')}; interaction points: ${L.points.join(' · ')}`);
   ok(L.layout.paddocks.length === 3 && L.layout.walk.x === 110 && L.layout.walk.z === 80 && L.layout.track.r1 - L.layout.track.r0 >= 8 && L.layout.house.x1 < L.layout.court.x0 - 20 && L.layout.feed.x0 > L.layout.court.x1, 'layout: 3 paddocks, a 220 × 160 m walkable property, the oval, the farmhouse west and the feed shed east of the courtyard');
   const oval = await p.evaluate(() => { const c = FARMWORLD.L.track, per = 2 * 120 + 2 * Math.PI * ((c.r0 + c.r1) / 2); return { mid: Math.round(per), inner: Math.round(240 + 2 * Math.PI * c.r0), outer: Math.round(240 + 2 * Math.PI * c.r1) }; });
   ok(oval.mid >= 360 && oval.mid <= 420, `the exercise oval is ${oval.mid} m round the middle of the track (inner rail ${oval.inner} m, outer rail ${oval.outer} m)`);
@@ -32,14 +32,14 @@ let pass = 0, fail = 0; const ok = (c, m) => { if (c) { pass++; console.log(' �
   console.log('\n— the five boxes: the right horse, the right way round, the right plaque');
   const H = await p.evaluate(() => { const T = FARM._test, C = CAREER.data, st = CAREER.farmStalls();
     return { n: T.horses.length, plaques: T.plaques.length, rows: T.horses.map((g, i) => ({ x: Math.round(g.position.x * 10) / 10, z: Math.round(g.position.z * 10) / 10, y: Math.round(g.position.y * 100) / 100, ry: Math.round(g.rotation.y * 100) / 100, look: g.userData.look && { type: g.userData.look.type, face: g.userData.look.face, socks: g.userData.look.socks }, name: C.horses[i].name, want: C.horses[i].look })), st: st.map(s => s.name + ' | ' + s.line2 + ' | ' + s.line3 + ' | ' + s.line4) }; });
-  ok(H.n === 5 && H.plaques === 5, 'all five boxes hold a horse and a plaque');
+  ok(H.n === 5 && H.plaques === 8, 'five horses stand in the main block, and all eight boxes have a plaque');
   ok(H.rows.every((r, i) => Math.abs(r.x - [-8, -4, 0, 4, 8][i]) < 0.3 && r.z > -25 && r.z < -22.5 && Math.abs(Math.abs(r.ry) - Math.PI / 2) < 0.2 && r.ry < 0 && r.y >= 0.1 && r.y <= 0.2), `each horse stands in its own box (${H.rows.map(r => r.x + ',' + r.z).join(' · ')}), head to the door, on the straw`);
   ok(H.rows.every(r => r.look && r.look.type === r.want.type && r.look.face === r.want.face && JSON.stringify(r.look.socks) === JSON.stringify(r.want.socks)), 'every box shows the horse as created: coat type, face marking and socks match the saved career horse (the same model the race uses)');
   ok(/^Bay Majesty \| 3yo · Fit · Rtg \d\d \| Form 1 \| Next: Maiden Plate · \d+ \w{3} \d{4}$/.test(H.st[0]) && H.st[1].endsWith('| ') && H.st[4].startsWith('Wattle Flame |'), 'plaques carry name, age, condition, rating, recent form, and the next race (date) for the active horse: ' + H.st[0]);
   // fewer horses: the other boxes are visibly vacant (and say why)
   await p.evaluate(() => SCENES.enter('career', { instant: true })); await seed(2); await p.evaluate(() => { CAREER.open(); }); await enter();
   const V = await p.evaluate(() => ({ h: FARM._test.horses.length, p: FARM._test.plaques.length, st: CAREER.farmStalls().length, slots: CAREER.farmStalls().slots }));
-  ok(V.h === 2 && V.p === 5 && V.st === 2, `with two horses, three boxes are empty but still have plaques (${V.h} horses, ${V.p} plaques)`);
+  ok(V.h === 2 && V.p === 8 && V.st === 2, `with two horses, six boxes are empty but still have plaques (${V.h} horses, ${V.p} plaques)`);
   await p.evaluate(() => SCENES.enter('career', { instant: true })); await seed(5); await p.evaluate(() => { CAREER.open(); }); await enter();
 
   console.log('\n— solid things are solid');
@@ -95,7 +95,7 @@ let pass = 0, fail = 0; const ok = (c, m) => { if (c) { pass++; console.log(' �
   const stats = {}; for (const v of ['courtyard', 'stalls', 'farmhouse', 'paddock', 'training', 'overview', 'float']) { await p.evaluate(v => FARM.view(v), v); await frames(4); stats[v] = await p.evaluate(() => FARM.stats()); }
   await p.evaluate(() => FARM.view(null)); await frames(4); stats.walking = await p.evaluate(() => FARM.stats());
   const worstCalls = Math.max(...Object.values(stats).map(s => s.calls)), worstTris = Math.max(...Object.values(stats).map(s => s.tris));
-  ok(worstCalls <= 210 && worstTris <= 500000, `across ${Object.keys(stats).length} camera positions: at most ${worstCalls} draw calls (budget 210 since Phase 16, leaving about 40 for walking horses and staff) and ${(worstTris / 1000).toFixed(0)}k triangles (budget 500k) — ` + Object.entries(stats).map(([k, s]) => `${k} ${s.calls}/${(s.tris / 1000).toFixed(0)}k`).join(' · '));
+  ok(worstCalls <= 220 && worstTris <= 500000, `across ${Object.keys(stats).length} camera positions: at most ${worstCalls} draw calls (budget 220: 210 for the five-box farm, plus the three-box west wing) and ${(worstTris / 1000).toFixed(0)}k triangles (budget 500k) — ` + Object.entries(stats).map(([k, s]) => `${k} ${s.calls}/${(s.tris / 1000).toFixed(0)}k`).join(' · '));
   ok(stats.overview.buildMeshes < 120 && stats.overview.instances > 800, `the whole property is ${stats.overview.buildMeshes} merged meshes plus ${stats.overview.instances} instanced trees, shrubs, tufts and rocks`);
 
   console.log('\n— nothing is animated that can\'t be seen');

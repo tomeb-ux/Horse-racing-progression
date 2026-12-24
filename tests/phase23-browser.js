@@ -25,12 +25,15 @@ let pass = 0, fail = 0; const ok = (c, m) => { if (c) { pass++; console.log(' âœ
   await frames(2); await ev(() => { window.__rr = renderer.render.bind(renderer); renderer.render = () => {}; window.__toasts = []; const t0 = window.toast; window.toast = function (m) { window.__toasts.push(String(m)); return t0.apply(this, arguments); }; }); await frames(2); await step(0.05, 3);
   let s;
   const hub = async () => { await ev(() => { CAREER.open(); }); await frames(4); return ev(() => document.getElementById('car_hub') ? document.getElementById('car_hub').innerText : document.body.innerText); };
-  const t0 = await hub();  ok(/season goals/i.test(t0) && /\$0 of \$27,000 earned/i.test(t0) && /win a race this season/i.test(t0), 'the hub shows the season goals (nothing earned yet)');
+  // season objectives follow the career's stage since the Career update; this checks the first stage, on the Journey screen
+  const jr = async () => { await ev(() => { CAREER.open(); CAREER.openScreen('journey'); }); await frames(4); return ev(() => (document.getElementById('car_journey') || document.body).innerText); };
+  await ev(() => { const C = CAREER.data; AMBITION.sync(C); C.amb.season = Object.assign({}, C.amb.season, { n: CORE.goalsOf(C).season, lvl: 1 }); CAREER.care.save(); });
+  const t0 = await jr(); ok(/objectives/i.test(t0) && /\$0 earned/i.test(t0) && /win a race this season/i.test(t0), 'the Journey screen shows the season objectives (nothing earned yet)');
   const cash0 = await ev(() => CAREER.data.cash);
   await ev(() => { const C = CAREER.data, h = C.horses[0]; h.history = h.history || []; h.history.push({ raceId: 'x', name: 'X', place: 1, field: 8, dnf: false, dist: 1400, tier: 1, off: true, day: C.day, prize: 20000 }); const paid = CORE.claimGoals(C); window.__paid = paid.map(p => p.id); CAREER.care.save(); });
   ok(await ev(() => window.__paid.includes('win1') && window.__paid.includes('champ1')), 'a win in a championship round completes "win a race" and "race in a championship round"');
   ok((await ev(() => CAREER.data.cash)) === cash0 + 3000 + 2500, 'paid $3,000 + $2,500');
-  const t1 = await hub(); ok(/âœ“ win a race this season/i.test(t1) && /\$5,500 of/i.test(t1), 'the hub now shows them ticked: ' + (t1.match(/season goals[\s\S]{0,60}/i) || [''])[0].replace(/\n+/g, ' '));
+  const t1 = await jr(); ok(/\$5,500 earned/i.test(t1), 'the Journey screen shows $5,500 earned');
   ok(await ev(() => CORE.claimGoals(CAREER.data).length === 0), 'claiming again pays nothing');
   ok(errs.length === 0, 'no page errors: ' + errs.slice(0, 3).join(' | '));
   await b.close(); console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
