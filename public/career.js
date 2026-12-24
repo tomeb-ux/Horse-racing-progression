@@ -81,6 +81,7 @@ const CAREER = (() => {
     d.stable = cleanName(d.stable, "Southern Cross Stable");
     SEASON.migrate(d);                                       // v1/v2 saves: horses, trophies, records kept; championship + rivals added
     CORE.migrate(d, { from });                               // v3 → v4 (idempotent)
+    try { AMBITION.sync(d); } catch (e) { console.error(e); }   // the career journey: ambitions, season level, horse records, invitations
     return d;
   }
   let lastBackup = null;                                     // result of the most recent pre-migration backup (tests / Office)
@@ -357,6 +358,7 @@ const CAREER = (() => {
     const e = CORE.nextMeeting(C, id); if (!e) return "";
     return `<span>Next meeting <b>${CORE.fmtDate(e.day, { short: true })}</b></span><span><b>${CORE.TOD_LABEL[e.tod] || ""}</b></span>`;
   }
+  const feeOf = meta => CORE.feeWaived(C, meta) ? 0 : CORE.entryFee(meta);   // a respected stable is invited: no entry fee
   const money = n => (n < 0 ? "−$" : "$") + Math.abs(Math.round(n)).toLocaleString("en-AU");
   function resLabel(e) { return !e ? "—" : e.place > 0 ? ordinal(e.place) : "DNF"; }
   // ---------- the 3D stable stage ----------
@@ -381,7 +383,7 @@ const CAREER = (() => {
   // Phase 24: what a regional course is like, from its layout (empty for the original oval and the two city courses)
   function courseNote(venue) { try { const l = (SEASON.venueStyle(venue) || {}).layout; return l && typeof getTrack === "function" ? getTrack(l).character || "" : ""; } catch (e) { return ""; } }
   function openHub() {
-    style(); CORE.syncCalendar(C);
+    style(); CORE.syncCalendar(C); AMBITION.sync(C);
     const el = screen("hub"), h = activeHorse(), s = S(), D = div(), list = SEASON.standings(C), me = list.find(r => r.you);
     const over = SEASON.done(s);
     const nextIdx = s.cur, nm = over ? null : SEASON.roundDef(s, nextIdx), rd = over ? null : s.rounds[nextIdx];
@@ -412,7 +414,7 @@ const CAREER = (() => {
         </div>
       </div>
       ${nextHtml}
-      ${(() => { try { const gv = CORE.goalsOf(C); return `<div class="car-panel"><div class="car-row" style="justify-content:space-between"><div class="car-sub">Season goals</div><div class="car-sub">${money(gv.earned)} of ${money(gv.total)} earned</div></div><div style="display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:6px">${gv.goals.map(g => `<div style="font-size:12.5px;opacity:${g.paid ? 0.65 : 1}">${g.paid ? "✓" : "○"} ${esc(g.label)} <span style="color:var(--fg-dim)">${g.paid ? "+" + money(g.reward) : g.target > 999 ? money(g.value) + " / " + money(g.target) + " · " + money(g.reward) : g.value + "/" + g.target + " · " + money(g.reward)}</span></div>`).join("")}</div></div>`; } catch (e) { return ""; } })()}
+      ${journeyPanel()}
       <div class="car-2col">
         <div class="car-panel"><div class="car-row" style="justify-content:space-between"><div class="car-sub">Championship standings</div><button class="car-chip" id="hubStand">Full table</button></div>
           <table class="car-tbl" style="margin-top:6px"><tr><th>#</th><th>Stable</th><th>Pts</th><th class="hide-s">Wins</th><th>Gap</th></tr>
@@ -432,6 +434,7 @@ const CAREER = (() => {
       row.appendChild(navBtn("Season Calendar", () => openCalendar()));
       row.appendChild(navBtn("Training", () => openTraining()));
     }
+    row.appendChild(navBtn("Career Journey", () => openJourney()));
     row.appendChild(navBtn("Stable", () => openStable()));
     row.appendChild(navBtn(h ? "Create Horse" : "Create Your Horse", () => openCreate(), h ? "" : "primary"));
     row.appendChild(navBtn("Office", () => openOffice()));
@@ -445,6 +448,7 @@ const CAREER = (() => {
     if (q("#hubView")) q("#hubView").onclick = () => openEvent(nextIdx, false);
     if (q("#hubSkip")) q("#hubSkip").onclick = () => openEvent(nextIdx, true);
     if (q("#hubFinish")) q("#hubFinish").onclick = () => openSeasonEnd();
+    if (q("#hubJourney")) q("#hubJourney").onclick = () => openJourney();
     q("#hubStand").onclick = () => openStandings();
     q("#hubStable").onclick = () => renameStable(q("#hubStable"));
     stage("stalls");
@@ -495,7 +499,7 @@ const CAREER = (() => {
       <div class="car-panel car-next">
         <div class="car-sub">${optional ? "Optional race · experience & records only — no championship points" : `Season ${s.n} · ${div().name} · Round ${idx + 1} of ${s.rounds.length}`}</div>
         <h3>${meta.crown ? "★ " : ""}${esc(meta.name)}</h3>
-        <div class="car-kv"><span><b>${esc(meta.venue)}</b></span><span><b>${fmtDist(meta.dist)}</b> ${distLbl(meta.dist)}</span><span><b>${going(g)}</b> going</span><span>${esc(meta.grade)}</span><span>Field <b>${meta.field}</b></span>${optional ? optBits(meta.id) : evBits(idx)}${CORE.purseLabel(meta) !== "—" ? `<span>Prize <b>${CORE.purseLabel(meta)}</b></span><span>Entry <b>${money(CORE.entryFee(meta))}</b></span>` : ""}${optional ? "" : `<span>Stable standing <b>${posTxt(me.rank)}</b> · ${me.pts} pts</span>`}</div>
+        <div class="car-kv"><span><b>${esc(meta.venue)}</b></span><span><b>${fmtDist(meta.dist)}</b> ${distLbl(meta.dist)}</span><span><b>${going(g)}</b> going</span><span>${esc(meta.grade)}</span><span>Field <b>${meta.field}</b></span>${optional ? optBits(meta.id) : evBits(idx)}${CORE.purseLabel(meta) !== "—" ? `<span>Prize <b>${CORE.purseLabel(meta)}</b></span><span>Entry <b>${money(feeOf(meta))}</b></span>` : ""}${optional ? "" : `<span>Stable standing <b>${posTxt(me.rank)}</b> · ${me.pts} pts</span>`}</div>
         ${meta.note ? `<div style="font-size:12.5px;margin-top:6px;color:var(--accent)">${esc(meta.note)}</div>` : ""}
         ${courseNote(meta.venue) ? `<div style="font-size:12.5px;margin-top:6px;color:var(--fg-dim)">Course: ${esc(courseNote(meta.venue))}</div>` : ""}
         <div class="car-sub" style="margin-top:10px">Entry requirements</div>${reqHtml}
@@ -881,12 +885,84 @@ const CAREER = (() => {
       <div class="car-panel">${standingsTable(list, D.promote)}</div>
       <div class="car-row"><button class="btn primary" id="seGo">Finish Season &amp; Start Season ${s.n + 1}</button><button class="btn" id="seBack">Back</button></div>`);
     el.querySelector("#seGo").onclick = () => {
-      const r = SEASON.closeSeason(C); if (r) CORE.startSeason(C); save();
+      const r = SEASON.closeSeason(C); if (r) CORE.startSeason(C); AMBITION.claim(C, {}); AMBITION.sync(C); save();
       if (r && r.trophy) setTimeout(() => toast("Championship trophy added to the cabinet", "gold", 2.4), 300);
       openHub();
     };
     el.querySelector("#seBack").onclick = () => openHub();
     show("c_send");
+  }
+
+  // ---------- THE CAREER JOURNEY: level, reputation, this season's objectives, targets and lifetime ambitions ----------
+  const the = n => /^The /.test(n) ? n : "the " + n;
+  const goalVal = (g, v) => g.target >= 10000 ? money(v) : v;
+  const goalRow = g => `<div style="margin:5px 0"><div class="car-row" style="justify-content:space-between;flex-wrap:nowrap;font-size:13px"><span style="${g.paid ? "color:var(--good)" : ""}">${g.paid ? "✓" : "○"} ${esc(g.label)}</span><span style="color:var(--fg-dim);white-space:nowrap">${g.target > 1 ? goalVal(g, g.value) + " / " + goalVal(g, g.target) + " · " : ""}${money(g.reward)}</span></div><div class="car-bar" style="height:5px;margin-top:3px"><i style="width:${Math.round(100 * g.value / g.target)}%"></i></div></div>`;
+  // the four things worth playing for, in one place: now, this season, this horse's target, and the career
+  function journeyPanel() {
+    try {
+      const gv = CORE.goalsOf(C), A = AMBITION, L = A.LEVELS[C.amb.lvl], rp = A.reputation(C), amb = A.nextAmbition(C), main = gv.goals.find(g => !g.paid) || gv.goals[0], tg = C.horses.map(h => h.target && A.road(C, h)).filter(Boolean).sort((a, b) => (a.days == null ? 999 : a.days) - (b.days == null ? 999 : b.days))[0], tgh = tg && C.horses.find(h => h.target === tg.id);
+      return `<div class="car-panel"><div class="car-row" style="justify-content:space-between"><div><div class="car-sub">Career journey · level ${L.n} of 5</div><b style="font:900 19px var(--font-d)">${L.name}</b></div><div style="text-align:right"><div class="car-sub">Reputation ${rp.v}</div><b style="color:var(--accent)">${rp.title}</b></div></div>
+        <div class="car-2col" style="margin-top:8px"><div><div class="car-sub">This season</div>${goalRow(main)}</div>
+        <div><div class="car-sub">${tg ? "Target race" : "Target race"}</div><div style="font-size:13px">${tg ? `<b>${esc(tgh.name)}</b> → ${esc(tg.name)}${tg.days != null ? " · " + tg.days + " days" : " · next season"}<br><span style="color:var(--fg-dim)">${esc(tg.advice[0] || (tg.booked ? "Entered. Arrive fresh." : ""))}</span>` : `<span style="color:var(--fg-dim)">None yet. Give a horse something to aim for.</span>`}</div></div>
+        <div><div class="car-sub">Career ambition</div><div style="font-size:13px">${amb ? "★ " + esc(amb.label) : "Every ambition achieved."}</div></div></div>
+        <div class="car-row" style="margin-top:10px"><button class="btn small" id="hubJourney">Open Career Journey</button></div></div>`;
+    } catch (e) { console.error(e); return ""; }
+  }
+  function openJourney() {
+    if (!C) load(); AMBITION.sync(C); style(); const el = screen("journey"), A = AMBITION, gv = CORE.goalsOf(C), lv = C.amb.lvl, rp = A.reputation(C), am = A.ambitions(C), dn = am.filter(a => a.done).length, nw = C.amb.news.slice(-6).reverse(), sn = CORE.parts(C.day).y;
+    page(el, `<div class="car-row" style="justify-content:space-between;align-items:flex-end"><div><div class="car-sub">${esc(C.stable)}</div><h2>Career Journey</h2></div><div class="car-row"><button class="btn small" id="joBack">${fromFarm ? "Back to the Farm" : "Career Hub"}</button></div></div>
+      <div class="car-panel car-next"><div style="display:flex;gap:6px">${A.LEVELS.slice(1).map(l => `<div style="flex:1;min-width:0"><div style="height:7px;border-radius:4px;background:${l.n <= lv ? "var(--accent)" : "rgba(255,255,255,.14)"}"></div><div style="font-size:11.5px;margin-top:5px;${l.n === lv ? "font-weight:800;color:var(--accent)" : "color:var(--fg-dim)"}">${l.n}. ${l.name}</div></div>`).join("")}</div>
+        <div style="font-size:14px;margin-top:10px">${A.LEVELS[lv].about}</div><div style="font-size:13px;color:var(--fg-dim);margin-top:3px">${lv < 5 ? "To reach the next level: " : ""}${A.LEVELS[lv].next}</div></div>
+      <div class="car-2col"><div class="car-panel"><div class="car-row" style="justify-content:space-between"><div class="car-sub">Season ${C.season.n} objectives</div><div class="car-sub">${money(gv.earned)} earned</div></div>${gv.goals.map((g, i) => (g.main || (i === 0 && lv === 1) ? `<div class="car-sub" style="color:var(--accent);margin-top:6px">Primary ambition</div>` : i === 1 ? `<div class="car-sub" style="margin-top:10px">Secondary ambitions</div>` : "") + goalRow(g)).join("")}<div style="font-size:11.5px;color:var(--fg-dim);margin-top:6px">Nothing is lost if one is missed. New objectives come with the new season, at your stable's level.</div></div>
+      <div style="display:flex;flex-direction:column;gap:12px"><div class="car-panel"><div class="car-sub">Reputation</div><div class="car-row" style="justify-content:space-between"><b style="font:900 18px var(--font-d);color:var(--accent)">${rp.title}</b><span style="font-size:12.5px;color:var(--fg-dim)">${rp.v}${rp.next ? " / " + rp.at + " · next: " + rp.next : ""}</span></div><div class="car-bar" style="height:6px;margin:6px 0 8px"><i style="width:${rp.pct}%"></i></div>${rp.perks.map(p => `<div style="font-size:12.5px;${p.on ? "color:var(--good)" : "color:var(--fg-dim)"}">${p.on ? "✓" : "○"} ${p.text}${p.on ? "" : ` <i>(${p.at})</i>`}</div>`).join("")}</div>
+        <div class="car-panel"><div class="car-sub">Target races</div>${C.horses.map((h, i) => { const r = h.target ? A.road(C, h) : null; return `<div class="car-race" data-h="${i}" style="cursor:pointer;margin-top:6px"><div><b>${esc(h.name)}</b><div class="meta">${r ? "→ " + esc(r.name) + " · " + fmtDist(r.dist) + (r.days != null ? " · " + r.days + " days" : " · next season") : "No target. Click to choose one."}</div></div><span class="car-tag ${r && r.ok ? "car-ok" : ""}">${r ? (r.booked ? "Entered" : r.ok ? "Qualified" : r.left + " to go") : "Choose"}</span></div>`; }).join("") || `<div style="font-size:13px;color:var(--fg-dim)">No horses yet.</div>`}</div></div></div>
+      <div class="car-panel"><div class="car-row" style="justify-content:space-between"><div class="car-sub">Lifetime ambitions</div><div class="car-sub">${dn} of ${am.length}</div></div><div class="car-2col" style="margin-top:4px">${[1, 2, 3, 4, 5].map(n => `<div><div class="car-sub" style="margin-top:6px;color:${n <= lv ? "var(--accent)" : "var(--fg-dim)"}">${A.LEVELS[n].name}</div>${am.filter(a => a.lvl === n).map(a => `<div style="font-size:12.8px;margin:4px 0;${a.done ? "" : n <= lv ? "" : "opacity:.6"}"><span style="color:${a.done ? "var(--accent)" : "var(--fg-dim)"}">${a.done ? "★" : "☆"}</span> ${esc(a.label)}<div style="font-size:11.5px;color:var(--fg-dim);padding-left:17px">${a.done ? (a.rec.old ? "Achieved before this record began" : [a.rec.horse, a.rec.race, CORE.fmtDate(a.rec.day, { short: true })].filter(Boolean).map(esc).join(" · ")) : `+${a.rep} reputation · ${money(a.cash)}`}</div></div>`).join("")}</div>`).join("")}</div></div>
+      ${nw.length ? `<div class="car-panel"><div class="car-sub">Stable news</div>${nw.map(n => `<div class="car-res"><span${n.big ? ' style="color:var(--accent)"' : ""}>${esc(n.text)}</span><span>${CORE.fmtDate(n.day, { short: true })}</span></div>`).join("")}</div>` : ""}`);
+    el.querySelector("#joBack").onclick = () => home(); el.querySelectorAll("[data-h]").forEach(b => b.onclick = () => openTarget(+b.dataset.h, "journey")); stage("stalls"); show("c_journey");
+  }
+  // the road to one race, for one horse. `from`: the screen the Back button returns to
+  let targetFrom = "profile";
+  function openTarget(i, from, pick) {
+    if (!C) load(); if (from) targetFrom = from; style(); const h = C.horses[i]; if (!h) return openStable(); const el = screen("target"), rd = pick ? null : AMBITION.road(C, h), A = AMBITION;
+    stage("full", { bay: toDef(h), rider: false, shift: true });
+    const back = () => targetFrom === "journey" ? openJourney() : targetFrom === "farm" ? home() : openProfile(i);
+    if (rd) {
+      const day = n => n === 0 ? "today" : n === 1 ? "tomorrow" : n + " days";
+      sidePage(el, { hint: `<b>${esc(h.name)}</b>Road to ${esc(the(rd.name))}`, cam: camBar(), head: `<div class="car-sub">Road to${/^The /.test(rd.name) ? "" : " the"}</div><h2>${esc(rd.name)}</h2><div class="car-kv" style="margin-top:6px"><span>Horse <b>${esc(h.name)}</b></span><span><b>${fmtDist(rd.dist)}</b></span><span><b>${esc(rd.venue)}</b></span><span>Prize <b>${rd.prize}</b></span></div>`,
+        body: `<div class="car-panel car-next" style="text-align:center"><div class="car-sub">Time remaining</div><b class="car-big">${rd.days == null ? "Next season" : rd.days === 0 ? "Today" : rd.days + (rd.days === 1 ? " day" : " days")}</b>${rd.day != null ? `<div style="font-size:12px;color:var(--fg-dim)">${CORE.fmtDate(rd.day)}</div>` : ""}</div>
+          <div class="sd-sec"><div class="car-sub">Qualification and preparation</div>${rd.steps.map(s => `<div class="car-req ${s.ok ? "ok" : s.soft ? "" : "no"}"><i>${s.ok ? "✓" : "○"}</i><div>${esc(s.label)}${s.soft ? ' <span style="font-size:11px">(advice, not a condition)</span>' : ""}<br><span>${esc(s.detail)}</span></div></div>`).join("")}<div class="car-req"><i></i><div>This trip suits ${esc(h.name)}: <b>${rd.suit.toLowerCase()}</b></div></div></div>
+          <div class="sd-sec"><div class="car-sub">Recommended preparation</div>${rd.advice.map(a => `<div style="font-size:13px">• ${esc(a)}</div>`).join("") || `<div style="font-size:13px">• Keep the horse fit and calm until race day.</div>`}</div>
+          ${rd.helps.length ? `<div class="sd-sec"><div class="car-sub">Races that can help</div>${rd.helps.map(x => `<div class="car-res"><span><b>${esc(x.name)}</b> · ${esc(x.venue)} · ${fmtDist(x.dist)}</span><span>${day(x.days)}</span></div>`).join("")}</div>` : ""}
+          <div style="font-size:11.5px;color:var(--fg-dim)">These are this game's own entry rules, inspired by Australian racing.</div>`,
+        foot: `${rd.ok && !rd.booked && rd.eid ? `<button class="btn primary" id="tgBook">Enter the race</button>` : ""}<button class="btn" id="tgChange">Change target</button><button class="btn" id="tgClear">Clear</button><button class="btn" id="tgBack">Back</button>` });
+      const q = s => el.querySelector(s); if (q("#tgBook")) q("#tgBook").onclick = () => { const r = book(rd.eid, h.id); if (r.ok) { toast(`${h.name} is entered in ${the(rd.name)}`, "gold", 2.6); openTarget(i); } else toast(r.error, "warn", 3.4); };
+      q("#tgChange").onclick = () => openTarget(i, null, true); q("#tgClear").onclick = () => { A.setTarget(C, h.id, null); save(); openTarget(i); }; q("#tgBack").onclick = back;
+    } else {
+      const L = A.suggest(C, h).slice(0, 14);
+      sidePage(el, { hint: `<b>${esc(h.name)}</b>Choose a race to aim for`, cam: camBar(), head: `<div class="car-sub">Choose a target for</div><h2>${esc(h.name)}</h2><div style="font-size:12.5px;color:var(--fg-dim)">Rated ${rating(h)}, potential ${potRating(h)}. The best matches come first. Any stable may enter these races with a qualified horse.</div>`,
+        body: L.map((m, k) => `<div class="car-race" data-t="${m.id}" style="cursor:pointer"><div><div class="gr">${esc(m.grade)}</div><b>${m.crown ? "★ " : ""}${esc(m.name)}</b><div class="meta">${esc(m.venue)} · ${fmtDist(m.dist)} · ${m.prize} · ${m.days == null ? "next season" : m.days + " days"}</div><div class="meta">Distance: ${m.suit.toLowerCase()} · ${m.gap > 0 ? "needs rating " + m.need + " (" + m.gap + " more)" : "rating met"}${m.reach ? "" : " · above this horse's potential"}</div></div><span class="car-tag ${k < 3 && m.reach ? "car-ok" : ""}">${k < 3 && m.reach ? "Suggested" : "Aim"}</span></div>`).join(""),
+        foot: `<button class="btn" id="tgBack">Back</button>` });
+      el.querySelectorAll("[data-t]").forEach(b => b.onclick = () => { A.setTarget(C, h.id, b.dataset.t); save(); openTarget(i); }); el.querySelector("#tgBack").onclick = () => pick && h.target ? openTarget(i) : back();
+    }
+    show("c_target");
+  }
+  // one horse's life on the racecourse
+  function spark(rat) { if (rat.length < 2) return ""; const v = rat.map(x => x[1]), a = Math.min(...v) - 1, b = Math.max(...v) + 1, W = 400, H = 56, X = i => 6 + (W - 12) * i / (v.length - 1), Y = y => H - 6 - (H - 14) * (y - a) / (b - a); return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:56px"><polyline fill="none" stroke="#e8c35a" stroke-width="2.5" points="${v.map((y, i) => X(i).toFixed(1) + "," + Y(y).toFixed(1)).join(" ")}"/><circle cx="${X(v.length - 1)}" cy="${Y(v[v.length - 1])}" r="4" fill="#e8c35a"/></svg><div class="car-row" style="justify-content:space-between;font-size:11.5px;color:var(--fg-dim)"><span>${v[0]}</span><span>now ${v[v.length - 1]}</span></div>`; }
+  function openStory(i) {
+    style(); const h = C.horses[i]; if (!h) return openStable(); const el = screen("story"), s = AMBITION.story(C, h), sec = (t, b) => b ? `<div class="sd-sec"><div class="car-sub">${t}</div>${b}</div>` : "", tm = t => fmtTime(t), rec = x => x ? `${x.runs} run${x.runs === 1 ? "" : "s"}, ${x.wins} win${x.wins === 1 ? "" : "s"}` : "";
+    stage("full", { bay: toDef(h), rider: false, shift: true });
+    sidePage(el, { hint: `<b>${esc(h.name)}</b>Career story`, cam: camBar(), head: `<div class="car-sub">Career story</div><h2>${esc(h.name)}</h2><div class="car-kv"><span>${h.age} years old</span><span>Highest grade <b>${s.top}</b></span><span>Prize money <b>${money(h.prize)}</b></span></div>`,
+      body: `<div class="car-stat"><div><b>${h.races}</b><span>Starts</span></div><div><b>${h.wins}</b><span>Wins</span></div><div><b>${h.podiums}</b><span>Placings</span></div></div>
+        ${sec("Milestones", s.ms.slice(0, 8).map(m => `<div class="car-res"><span style="color:var(--fg)">${esc(m[1])}</span><span style="white-space:nowrap">${CORE.fmtDate(m[0], { short: true })}</span></div>`).join(""))}
+        ${sec("Best performances", s.best.map(f => `<div class="car-res"><span><b>${esc(f.name)}</b> · ${esc(f.venue)} · ${fmtDist(f.dist)}</span><span>${ordinal(f.place)}${f.e.field ? "/" + f.e.field : ""}</span></div>`).join(""))}
+        ${sec("Personal bests", s.pb.map(p => `<div class="car-res"><span><b>${fmtDist(p.dist)}</b> · ${esc(p.venue || "")}${p.going ? " · " + going(p.going) : ""}</span><span>${tm(p.t)}</span></div>`).join(""))}
+        ${sec("Preferences", `<div style="font-size:13px">Best distance: <b>${bestDistances(h.attrs).text}</b>${s.course ? `<br>Favourite course: <b>${esc(s.course.name)}</b> (${rec(s.course)})` : ""}${s.going ? `<br>Best on: <b>${going(s.going.name)}</b> (${rec(s.going)})` : ""}</div>`)}
+        ${sec("Rating over time", spark(s.rat))}
+        ${sec("Close finishes", s.close.map(c => `<div class="car-res"><span><b>${esc(c.race)}</b> · ${c.won ? "beat" : "beaten by"} ${esc(c.other)}</span><span>${c.m.toFixed(3)} s</span></div>`).join(""))}
+        ${sec("Old rivals", s.foes.map(f => `<div class="car-res"><span><b>${esc(f.name)}</b> · met ${f.n} times</span><span>${f.ahead} ahead, ${f.behind} behind</span></div>`).join(""))}
+        ${h.races ? "" : `<div style="font-size:13px;color:var(--fg-dim)">The story starts with the first race.</div>`}`,
+      foot: `<button class="btn primary" id="syTarget">${h.target ? "Target race" : "Choose a target"}</button><button class="btn" id="syBack">Profile</button>` });
+    el.querySelector("#syBack").onclick = () => openProfile(i); el.querySelector("#syTarget").onclick = () => openTarget(i, "profile"); show("c_story");
   }
 
   // ---------- HISTORY ----------
@@ -967,16 +1043,18 @@ const CAREER = (() => {
         <div class="car-stat"><div><b>${h.races}</b><span>Starts</span></div><div><b>${h.wins}</b><span>Wins</span></div><div><b>${h.podiums}</b><span>Placings</span></div>
           <div><b>${majors.length}</b><span>Major wins</span></div><div><b>${h.champPts}</b><span>Champ pts</span></div><div><b>${formStr(h, 5)}</b><span>Recent form</span></div></div>
         ${h.online && h.online.runs ? `<div class="sd-sec"><div class="car-sub">Online races (record only)</div><div style="font-size:13px">${h.online.runs} run${h.online.runs === 1 ? "" : "s"} · ${h.online.wins} win${h.online.wins === 1 ? "" : "s"} · ${h.online.places} placing${h.online.places === 1 ? "" : "s"}</div>${h.online.last.slice().reverse().slice(0, 5).map(e => `<div class="car-res"><span>${e.dist ? fmtDist(e.dist) : ""} · vs ${esc(e.vs || "friends")}</span><span>${e.dnf ? "DNF" : ordinal(e.place) + " of " + e.field}</span></div>`).join("")}</div>` : ""}
+        ${(() => { const r = AMBITION.road(C, h); return `<div class="car-race" id="pfTarget" style="cursor:pointer"><div><div class="gr">TARGET RACE</div><b>${r ? esc(r.name) : "None yet"}</b><div class="meta">${r ? `${fmtDist(r.dist)} · ${r.days != null ? r.days + " days" : "next season"} · ${r.ok ? "qualified" : r.left + " to go"}` : "Give this horse something to aim for"}</div></div><span class="car-tag">Open</span></div>`; })()}
         <div class="sd-sec"><div class="car-sub">Racing profile</div>
           <div style="font-size:13px">Now: <b>${st.label}</b> · best at ${bestDistances(h.attrs).text}<br>Potential: <b>${pst.label}</b> · ${bestDistances(h.pot).text}</div>
           <div class="car-prof">${profileLines(h.pot).map(t => `<span>${esc(t)}</span>`).join("")}</div></div>
         <div class="sd-sec"><div class="car-sub">Attributes (current / potential)</div>${attrRowsHtml(h)}</div>
         ${majors.length ? `<div class="sd-sec"><div class="car-sub">Major victories</div>${majors.map(t => `<div class="car-res"><b>${esc(t.race)}</b><span>Season ${t.season || "—"}</span></div>`).join("")}</div>` : ""}
         <div class="sd-sec"><div class="car-sub">Recent runs</div>${recent.map(e => `<div class="car-res"><span><b>${esc(e.name || "")}</b>${e.off === false ? " (optional)" : ""} · ${e.dist ? fmtDist(e.dist) : ""}</span><span>${e.dnf ? "DNF" : ordinal(e.place)}${e.field ? "/" + e.field : ""}</span></div>`).join("") || `<div style="font-size:13px;color:var(--fg-dim)">No races yet.</div>`}</div>`,
-      foot: `<button class="btn primary" id="pfTrain">Training${h.trainPts ? " (" + h.trainPts + ")" : ""}</button><button class="btn" id="pfEdit">Edit appearance</button><button class="btn" id="pfBack">Stable</button>`,
+      foot: `<button class="btn primary" id="pfTrain">Training${h.trainPts ? " (" + h.trainPts + ")" : ""}</button><button class="btn" id="pfStory">Career story</button><button class="btn" id="pfEdit">Appearance</button><button class="btn" id="pfBack">Stable</button>`,
     });
     const q = s => el.querySelector(s);
     if (q("#pfPrev")) { q("#pfPrev").onclick = () => openProfile((i + C.horses.length - 1) % C.horses.length); q("#pfNext").onclick = () => openProfile((i + 1) % C.horses.length); }
+    q("#pfStory").onclick = () => openStory(i); q("#pfTarget").onclick = () => openTarget(i, "profile");
     q("#pfTrain").onclick = () => openTraining();
     q("#pfEdit").onclick = () => openCreate(h.id);
     q("#pfBack").onclick = () => openStable();
@@ -1335,6 +1413,7 @@ const CAREER = (() => {
     return { ok: false, fee: r.fee };
   }
   // a horse runs once a day; and a race with prize money is only run on one of its dated meetings (an open race entered from the hub moves the calendar to the next meeting, like booking it)
+  const inviteNow = meta => ((C.cal && C.cal.events) || []).some(e => e.inv && e.ref === meta.id);
   const racedToday = h => h.lastRaceDay != null && (h.lastRaceDay | 0) === (C.day | 0);
   function enterOptional(id, hi, booked) {
     const meta = BY_ID[id], h = C.horses[hi]; if (!meta || !h) { openOptional(); return false; }
@@ -1352,7 +1431,7 @@ const CAREER = (() => {
     // the field: persistent rivals of the right grade for this race (the same field the form guide showed)
     const opp = raceDayField(SEASON.optionalField(C, id), meta, h, false);
     pending = { kind: "opt", id, hid: h.id, optN: C.optN | 0, fee: fee.fee };
-    launch(competitiveCfg(meta, h, opp, "good", { career: { id: meta.id, name: meta.name, venue: meta.venue, venueStyle: SEASON.venueStyle(meta.venue), tod: at.tod, wx: at.wx, grade: meta.grade, major: false, crown: false, official: false, tier: meta.tier, rivalry: rivalryFor(h, opp) } }));
+    launch(competitiveCfg(meta, h, opp, "good", { career: { id: meta.id, name: meta.name, venue: meta.venue, venueStyle: SEASON.venueStyle(meta.venue), tod: at.tod, wx: at.wx, grade: meta.grade, major: !!meta.major, crown: !!meta.crown, official: false, invited: inviteNow(meta), tier: meta.tier, rivalry: rivalryFor(h, opp) } }));
     return true;
   }
   // the race-day field: rivals primed to the player's horse (season.js raceField) — the same field the form guide shows
@@ -1395,6 +1474,7 @@ const CAREER = (() => {
     } else {
       if ((C.optN | 0) !== P.optN) return;                          // already recorded
       SEASON.recordResult(C, meta, resOf(r, h).filter(e => e.sid !== "player"), S().n);   // the rivals' runs count for them too
+      if (inviteNow(meta)) AMBITION.inviteRun(C, meta.id, resOf(r, h));   // an invitation to a championship race: this is that race's result
       C.optN = (C.optN | 0) + 1;                                   // a fresh field next time
     }
     SEASON.recordH2H(C, h, meta, resOf(r, h, true).map(e => ({ hid: e.hid, place: e.place, t: e.t, player: e.sid === "player" })), S().n);
@@ -1418,15 +1498,18 @@ const CAREER = (() => {
     let trophy = false;
     if (!dnf && place === 1) {
       if (P.kind === "off" || (meta.tier || 0) >= 2) C.wins++;
-      if (P.kind === "off" && meta.major && !C.trophies.some(t => t.raceId === meta.id && t.season === P.season)) { C.trophies.push({ raceId: meta.id, race: meta.name, horse: h.name, season: P.season, t: Date.now() }); trophy = true; h.majors++; }
+      const sn = P.kind === "off" ? P.season : S().n; if ((P.kind === "off" || inviteNow(meta)) && meta.major && !C.trophies.some(t => t.raceId === meta.id && t.season === sn)) { C.trophies.push({ raceId: meta.id, race: meta.name, horse: h.name, season: sn, t: Date.now() }); trophy = true; h.majors++; }
     }
     const repGain = dnf ? 0 : CORE.addRep(C, place, meta, P.kind === "off"), bonus = !dnf && place >= 1 ? CORE.milestones(C, place, meta) : [];
     let goalPaid = []; try { goalPaid = CORE.claimGoals(C); } catch (e) { console.error(e); }                  // Phase 23: season goals pay once each
+    // the journey: this horse's lasting record, milestones, ambitions, a target reached
+    let story = null; try { const fo = r.finishOrder, me = r.player, ix = fo.indexOf(me), near = ix === 0 ? fo[1] : fo[0];
+      story = AMBITION.onRace(C, h, meta, { place, dnf, t: me.finishTime, win: fo[0] && fo[0].finishTime, winner: fo[0] && fo[0].def.name, margin: near && ix >= 0 ? Math.abs(me.finishTime - near.finishTime) : null, other: near && near.def.name, going: r.cfg.going }); } catch (e) { console.error(e); }
     CORE.afterRace(C, h, meta, { going: r.cfg.going, dnf });         // post-race fitness + the date of the run (no effect on racing yet)
     if (P.kind === "opt") CORE.afterOptional(C);                      // an optional race takes a day (never past the next open round)
     save();
     // feedback on the results screen
-    renderPanel({ P, meta, h, place, dnf, xp, tp, lv, summary, trophy, prize, repaid, bonus, repGain, goalPaid, fee: P.fee || 0 });
+    renderPanel({ P, meta, h, place, dnf, xp, tp, lv, summary, trophy, prize, repaid, bonus, repGain, goalPaid, story, fee: P.fee || 0 });
     if (trophy) setTimeout(() => showMsg((meta.crown ? "★ " : "") + "YOU'VE WON THE " + meta.name.toUpperCase() + "!", 2.6), 900);
   }
   function renderPanel(o) {
@@ -1434,15 +1517,25 @@ const CAREER = (() => {
     if (!el) { el = document.createElement("div"); el.id = "resCareerPanel"; el.className = "panel"; const row = document.getElementById("resAgain").parentElement; row.parentElement.insertBefore(el, row); }
     el.hidden = false;
     const gain = `XP +${o.xp} · Training +${o.tp}${o.lv ? " · Level " + o.h.lvl : ""}${o.fee ? ` · Entry −${money(o.fee)}` : ""}${o.prize ? ` · Prize +${money(o.prize)}${o.repaid ? ` (−${money(o.repaid)} repaid to the club)` : ""}` : ""}${(o.bonus || []).map(b => ` · ★ ${b.label} +${money(b.amount)}`).join("")} · Cash ${money(C.cash)}`;
-    if (o.P.kind === "opt") { el.innerHTML = `<div class="cp-sub">${esc(o.meta.name)} · optional race</div><div class="cp-pts">${gain}</div><div class="cp-sub">No championship points — the season is unchanged.</div>${(o.goalPaid || []).map(g => `<div class="cp-sub" style="color:var(--good)">🎯 Season goal: ${esc(g.label)} · +${money(g.reward)}</div>`).join("")}`; return; }
+    const tail = storyHtml(o);
+    if (o.P.kind === "opt") { el.innerHTML = tail + `<div class="cp-sub">${esc(o.meta.name)} · ${o.trophy || inviteNow(o.meta) ? "invitation" : "open race"}</div><div class="cp-pts">${gain}</div><div class="cp-sub">No championship points — the season is unchanged.</div>${(o.goalPaid || []).map(g => `<div class="cp-sub" style="color:var(--good)">🎯 Season goal: ${esc(g.label)} · +${money(g.reward)}</div>`).join("")}`; return; }
     const s = o.summary, list = SEASON.standings(C), lead = list[0];
     const behind = s.behind ? `${s.behind} POINT${s.behind === 1 ? "" : "S"} BEHIND ${esc(lead.name).toUpperCase()}` : (list[1] ? `LEADING BY ${lead.pts - list[1].pts} POINT${lead.pts - list[1].pts === 1 ? "" : "S"}` : "LEADING");
     const seasonOver = !s.next;
-    el.innerHTML = `<div class="cp-sub">Round ${s.round + 1} · ${esc(o.meta.name)} · ${esc(o.h.name)} ${o.dnf ? "did not finish" : "finished " + ordinal(o.place)}</div>
+    el.innerHTML = tail + `<div class="cp-sub">Round ${s.round + 1} · ${esc(o.meta.name)} · ${esc(o.h.name)} ${o.dnf ? "did not finish" : "finished " + ordinal(o.place)}</div>
       <div class="cp-pos">CHAMPIONSHIP POSITION: ${ordinal(s.before).toUpperCase()} → ${ordinal(s.after).toUpperCase()}</div>
       <div class="cp-pts">+${s.pts} POINT${s.pts === 1 ? "" : "S"} · ${s.total} TOTAL · ${behind}</div>
       <div class="cp-sub">${seasonOver ? "That was the final round — the season is complete. Continue to see the final standings." : `Next: ${esc(s.next.name)} · ${esc(s.next.venue)} · ${fmtDist(s.next.dist)}`}</div>
       <div class="cp-sub">${gain}${o.trophy ? " · 🏆 Trophy won" : ""}</div>${(o.goalPaid || []).map(g => `<div class="cp-sub" style="color:var(--good)">🎯 Season goal: ${esc(g.label)} · +${money(g.reward)}</div>`).join("")}`;
+  }
+  function storyHtml(o) {
+    const s = o.story; if (!s) return ""; const L = [];
+    if (s.up) L.push(`<div style="font:900 17px var(--font-d);color:var(--accent);margin-top:8px">YOUR STABLE HAS REACHED ${esc(s.up.name).toUpperCase()}</div>`);
+    for (const a of s.got) L.push(`<div class="cp-sub" style="color:var(--accent)">★ Ambition achieved: <b>${esc(a.label)}</b>${a.cash ? " · +" + money(a.cash) : ""} · +${a.rep} reputation</div>`);
+    for (const t of s.ms.slice(0, 4)) L.push(`<div class="cp-sub" style="color:var(--fg)">${esc(t)}</div>`);
+    if (o.h.target) { const rd = AMBITION.road(C, o.h); if (rd) L.push(`<div class="cp-sub">Road to ${esc(the(rd.name))}: ${rd.ok ? "every condition met" : rd.left + (rd.left === 1 ? " condition" : " conditions") + " still to meet"}${rd.days != null ? " · " + rd.days + " days" : ""}</div>`); }
+    else { const n = AMBITION.nextAmbition(C); if (n) L.push(`<div class="cp-sub">Next ambition: ${esc(n.label)}</div>`); }
+    return `<div id="resStory">${L.join("")}</div>`;
   }
   function hidePanel() { const el = document.getElementById("resCareerPanel"); if (el) el.hidden = true; }
 
@@ -1469,7 +1562,7 @@ const CAREER = (() => {
   function enterOffice() { if (!C) load(); race = null; hidePanel(); fromFarm = true; openOffice(); }
   function openScreen(name) {
     if (!C) load(); race = null; hidePanel(); fromFarm = true;
-    if (name === "trophies") openTrophies(); else if (name === "office") openOffice(); else { fromFarm = false; openHub(); }
+    if (name === "trophies") openTrophies(); else if (name === "office") openOffice(); else if (name === "journey") openJourney(); else if (name === "target") openTarget(C.active, "farm"); else { fromFarm = false; openHub(); }
   }
   // Career Mode from the main menu: straight onto the property. A brand-new career makes its first horse first.
   function begin() {
@@ -1492,12 +1585,12 @@ const CAREER = (() => {
     let open = false, why = "";
     if (e.day < C.day) why = "Already run";
     else if (e.kind === "round") { const st = s.rounds[e.round] && s.rounds[e.round].st; open = !SEASON.done(s) && e.round === s.cur && st === "open"; why = open ? "" : st === "done" ? "Completed" : st === "skip" ? "Skipped" : "Opens after the previous round"; }
-    else { open = nr == null || e.day < nr; why = open ? "" : "Held after the next championship round"; }
-    return { eid: e.id, kind: e.kind === "round" ? "round" : "optional", ref: e.ref, round: e.round, name: meta.name, venue: meta.venue, dist: meta.dist, grade: meta.grade, prize: CORE.purseLabel(meta) === "—" ? "" : CORE.purseLabel(meta), fee: CORE.entryFee(meta), crown: !!meta.crown, major: !!meta.major,
-      day: e.day, date: CORE.fmtDate(e.day), dateShort: CORE.fmtDate(e.day, { short: true }), tod: CORE.TOD_LABEL[e.tod] || "", weather: (CORE.WX_LABEL[e.forecast && e.forecast.weather] || ""), going: e.forecast ? e.forecast.going : "good", open, why, meta };
+    else { const gone = e.inv && AMBITION.inviteGone(C, e); open = !gone && (nr == null || e.day < nr); why = open ? "" : gone ? "Already run this season" : "Held after the next championship round"; }
+    return { eid: e.id, kind: e.kind === "round" ? "round" : "optional", ref: e.ref, round: e.round, name: meta.name, venue: meta.venue, dist: meta.dist, grade: meta.grade, prize: CORE.purseLabel(meta) === "—" ? "" : CORE.purseLabel(meta), fee: feeOf(meta), crown: !!meta.crown, major: !!meta.major,
+      day: e.day, date: CORE.fmtDate(e.day), dateShort: CORE.fmtDate(e.day, { short: true }), tod: CORE.TOD_LABEL[e.tod] || "", weather: (CORE.WX_LABEL[e.forecast && e.forecast.weather] || ""), going: e.forecast ? e.forecast.going : "good", open, why, meta, inv: !!e.inv };
   }
   function calendarData(off) {
-    if (!C) load(); CORE.syncCalendar(C);
+    if (!C) load(); CORE.syncCalendar(C); AMBITION.sync(C);
     const t0 = CORE.dateOf(0).getTime(), now = CORE.parts(C.day), base = now.y * 12 + now.m + (off | 0), y = Math.floor(base / 12), m = ((base % 12) + 12) % 12;
     const first = Math.round((Date.UTC(y, m, 1) - t0) / MS_DAY), dim = new Date(Date.UTC(y, m + 1, 0)).getUTCDate(), dow = new Date(Date.UTC(y, m, 1)).getUTCDay();
     const cells = {}, list = [], bk = C.booking || null;
@@ -1529,7 +1622,7 @@ const CAREER = (() => {
     if (!info || !h) return { ok: false, error: "That race or horse isn't available." };
     if (!info.open) return { ok: false, error: info.why || "That race can't be booked yet." };
     if (!SEASON.eligibility(h, info.meta).ok) return { ok: false, error: h.name + " isn't qualified for the " + info.name + "." };
-    const fee = CORE.entryFee(info.meta); if (C.cash < fee) return { ok: false, error: `The entry fee is ${money(fee)} and the stable has ${money(C.cash)}. Ask the stable club for an advance at the desk, or pick a cheaper race.`, fee };
+    const fee = feeOf(info.meta); if (C.cash < fee) return { ok: false, error: `The entry fee is ${money(fee)} and the stable has ${money(C.cash)}. Ask the stable club for an advance at the desk, or pick a cheaper race.`, fee };
     C.booking = { eid: info.eid, hid: h.id, kind: info.kind, ref: info.ref, round: info.round, name: info.name, venue: info.venue, day: info.day, at: C.day };
     C.active = C.horses.indexOf(h); save(); return { ok: true, booking: Object.assign({}, C.booking) };
   }
@@ -1557,7 +1650,7 @@ const CAREER = (() => {
     summary() {
       if (!C) load(); const b = booking(); if (!b) return null; const h = C.horses.find(x => x.id === b.hid), e = ((C.cal && C.cal.events) || []).find(x => x.id === b.eid), meta = BY_ID[b.ref] || (b.kind === "round" ? SEASON.roundDef(S(), b.round) : null);
       if (!h || !e || !meta) return null;
-      const ra = CORE.raceAttrs(C, h), dv = CORE.devRec(C, h), fee = CORE.entryFee(meta), going = (GOING[e.forecast && e.forecast.going] || {}).label || (e.forecast && e.forecast.going) || "", warn = [];
+      const ra = CORE.raceAttrs(C, h), dv = CORE.devRec(C, h), fee = feeOf(meta), going = (GOING[e.forecast && e.forecast.going] || {}).label || (e.forecast && e.forecast.going) || "", warn = [];
       if (h.fitness < 70) warn.push(h.name + " is only " + (h.fitness < 50 ? "half" : "partly") + " fit — he will race about " + Math.round(ra.pen * 1000) / 10 + "% below his ratings");
       if (dv.sore > 0) warn.push(h.name + " is sore — he should rest before racing");
       if (C.cash < fee) warn.push("The entry fee is " + money(fee) + " and the stable has " + money(C.cash));
@@ -1623,6 +1716,6 @@ const CAREER = (() => {
     offer: (id, price) => { const r = CORE.marketOffer(C, id, price, { slots: slots() }); save(); return r; }, buy: (id, price) => { const r = CORE.marketBuy(C, id, price, { slots: slots() }); if (r.ok) save(); return r; },
     quote: hid => CORE.sellQuote(C, hid), sell: hid => { const r = CORE.sellHorse(C, hid); if (r.ok) save(); return r; }, fee: () => CORE.createFee(C), slots: () => slots(),
   };
-  return { open, begin, openScreen, onResult, market: marketApi, travel, training: trainingApi, load, hidePanel, get data() { return C; }, onlineHorses, recordOnline, farmStalls, travelToNextRace, enterOffice, calendarData, boardInfo, horsesFor, book, cancelBooking, booking, startBooked, returnHome, plans: CORE.PLANS, fac: { buy: k => { if (!C) load(); const r = CORE.buyFacility(C, k); if (r.ok) save(); return r; }, hire: (role, tier, spec) => { if (!C) load(); const r = CORE.hireStaff(C, role, tier, spec); if (r.ok) save(); return r; }, fire: role => { if (!C) load(); const r = CORE.fireStaff(C, role); save(); return r; }, effects: f => { if (!C) load(); return CORE.facEffects(C, f); } }, finance: { bill: () => { if (!C) load(); return CORE.weeklyBill(C); }, club: () => { if (!C) load(); return CORE.clubOffer(C); }, advance: () => { if (!C) load(); const r = CORE.clubAdvance(C); if (r.ok) save(); return r; }, owed: () => { if (!C) load(); return CORE.econOf(C).debt; }, fee: eid => { if (!C) load(); const e = ((C.cal && C.cal.events) || []).find(x => x.id === eid), m = e && metaOf(e); return m ? CORE.entryFee(m) : 0; } }, setPlayer, hasSave, createForFarm, slotsFree: () => { if (!C) load(); return slots() - C.horses.length; }, care, horseInfo, defOf: hid => { const h = horseById(hid); return h ? toDef(h) : null; },
-    _test: { openOffice, importText, importPrepare, exportText, prepare, save, money, get lastBackup() { return lastBackup; }, enterOfficial, enterOptional, doSkip, openSeasonEnd, openEvent, openStandings, openCalendar, openHistory, openOptional, toDef, xpFor, openCreate, openStable, openProfile, openTraining, openTrophies, openRivals, openRival, formGuideHtml, get draft() { return draft; }, schedulePreview, BASE, START_POOL, START_CAP, POT_POOL, POT_CAP, upgCost } };
+  return { open, begin, openScreen, onResult, market: marketApi, travel, training: trainingApi, load, hidePanel, get data() { return C; }, onlineHorses, recordOnline, farmStalls, travelToNextRace, enterOffice, calendarData, boardInfo, horsesFor, book, cancelBooking, booking, startBooked, returnHome, plans: CORE.PLANS, fac: { buy: k => { if (!C) load(); const r = CORE.buyFacility(C, k); if (r.ok) save(); return r; }, hire: (role, tier, spec) => { if (!C) load(); const r = CORE.hireStaff(C, role, tier, spec); if (r.ok) save(); return r; }, fire: role => { if (!C) load(); const r = CORE.fireStaff(C, role); save(); return r; }, effects: f => { if (!C) load(); return CORE.facEffects(C, f); } }, finance: { bill: () => { if (!C) load(); return CORE.weeklyBill(C); }, club: () => { if (!C) load(); return CORE.clubOffer(C); }, advance: () => { if (!C) load(); const r = CORE.clubAdvance(C); if (r.ok) save(); return r; }, owed: () => { if (!C) load(); return CORE.econOf(C).debt; }, fee: eid => { if (!C) load(); const e = ((C.cal && C.cal.events) || []).find(x => x.id === eid), m = e && metaOf(e); return m ? feeOf(m) : 0; } }, setPlayer, hasSave, createForFarm, slotsFree: () => { if (!C) load(); return slots() - C.horses.length; }, care, horseInfo, defOf: hid => { const h = horseById(hid); return h ? toDef(h) : null; },
+    _test: { openOffice, importText, importPrepare, exportText, prepare, save, money, get lastBackup() { return lastBackup; }, enterOfficial, enterOptional, doSkip, openSeasonEnd, openEvent, openStandings, openCalendar, openHistory, openOptional, toDef, xpFor, openCreate, openStable, openProfile, openJourney, openTarget, openStory, openTraining, openTrophies, openRivals, openRival, formGuideHtml, get draft() { return draft; }, schedulePreview, BASE, START_POOL, START_CAP, POT_POOL, POT_CAP, upgCost } };
 })();

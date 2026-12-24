@@ -115,6 +115,7 @@ const CORE = (() => {
     if (typeof h.plan === "string") o.plan = h.plan.slice(0, 24);
     if (isObj(h.acquired)) o.acquired = { how: ["created", "migrated", "auction", "private", "gift"].includes(h.acquired.how) ? h.acquired.how : "migrated", price: Math.max(0, Math.round(+h.acquired.price) || 0), day: dayInt(h.acquired.day) };
     if (typeof h.retired === "boolean") o.retired = h.retired;
+    if (isObj(h.rec)) o.rec = h.rec; if (typeof h.target === "string") o.target = h.target.slice(0, 24); if (typeof h.mgmt === "string") o.mgmt = h.mgmt.slice(0, 10); if (isObj(h.apt)) o.apt = h.apt;   // lasting record, target race, who looks after it, track preference
     if (finite(h.value)) o.value = Math.max(0, Math.round(h.value));
     return o;
   }
@@ -567,8 +568,10 @@ const CORE = (() => {
     return bills;
   }
   // an entry fee for a race (key names the race instance + horse: re-entering the same instance never charges twice)
+  // reputation: a respected stable is invited (ambition.js lists what each title brings). Never a condition of entry
+  const feeWaived = (C, meta) => (C.rep | 0) >= 350 || ((C.rep | 0) >= 80 && /Listed|Group|Everest|Cup$/.test((meta && meta.grade) || "") && ((meta && meta.tier) | 0) >= 2);
   function payEntry(C, key, meta, horseName) {
-    const fee = entryFee(meta); if (!fee) return { ok: true, fee: 0 };
+    const fee = entryFee(meta); if (!fee || feeWaived(C, meta)) return { ok: true, fee: 0, waived: !!fee };
     if (Object.prototype.hasOwnProperty.call(C.txn || {}, key)) return { ok: true, fee, already: true };
     const r = apply(C, key, -fee, "entry", "Entry fee · " + meta.name + (horseName ? " · " + horseName : ""));
     return r.ok ? { ok: true, fee } : { ok: false, fee, reason: r.reason === "insufficient" ? "cash" : r.reason, short: r.short || 0 };
@@ -634,7 +637,7 @@ const CORE = (() => {
   function hireStaff(C, role, tier, spec) {
     const R = STAFFROLES[role]; if (!R) return { ok: false, reason: "unknown" }; tier = clampN(tier | 0, 1, 3); if (!isObj(C.staff)) C.staff = {};
     if (staffOf(C, role)) return { ok: false, reason: "filled" }; if (!R.specs.includes(spec)) spec = R.specs[0];
-    const n = (C.econ && C.econ.hires | 0) + 1, wage = R.wage[tier - 1], fee = wage * 2;
+    const n = (C.econ && C.econ.hires | 0) + 1, wage = Math.round(R.wage[tier - 1] * ((C.rep | 0) >= 180 ? 0.9 : 1)), fee = wage * 2;
     const r = apply(C, "hire:" + role + ":" + n, -fee, "staff", "Hired " + R.name + " (tier " + tier + ") — recruitment fee");
     if (!r.ok) return { ok: false, reason: r.reason === "insufficient" ? "cash" : r.reason, fee, short: r.short || 0 };
     const e = econOf(C); e.hires = n; const name = STAFF_NAMES[(hashStr(C.seed + "/staff/" + role + n)) % STAFF_NAMES.length];
@@ -879,21 +882,35 @@ const CORE = (() => {
 
   // ---------- Phase 23: season goals. Modest, one-off cash rewards for things you do anyway; computed from the horses' own race histories (nothing new is stored but the ledger key of each
   // reward, so a goal can be paid at most once per season however often this is called). The rewards are small next to prize money and never gate anything.
+  const pz = e => finite(e.prize) ? Math.max(0, e.prize) : 0, won = e => e.place === 1 ? 1 : 0, pl3 = e => e.place >= 1 && e.place <= 3 ? 1 : 0, rk = e => { const g = ((SX.BY_ID[e.raceId] || {}).grade || "") + ((SX.BY_ID[e.raceId] || {}).crown ? "Group 1" : ""); return /Group 1/.test(g) ? 5 : /Group/.test(g) ? 3 : /Listed/.test(g) ? 2 : 0; };
   const GOALS = [
     { id: "start3", label: "Run 3 starts this season", target: 3, reward: 1500, f: e => 1 },
-    { id: "win1", label: "Win a race this season", target: 1, reward: 3000, f: e => e.place === 1 ? 1 : 0 },
-    { id: "place5", label: "Finish in the first three 5 times", target: 5, reward: 4000, f: e => e.place >= 1 && e.place <= 3 ? 1 : 0 },
-    { id: "win3", label: "Win 3 races this season", target: 3, reward: 6000, f: e => e.place === 1 ? 1 : 0 },
-    { id: "prize60", label: "Earn $60,000 in prize money", target: 60000, reward: 5000, f: e => finite(e.prize) ? Math.max(0, e.prize) : 0 },
+    { id: "win1", label: "Win a race this season", target: 1, reward: 3000, f: won },
+    { id: "place5", label: "Finish in the first three 5 times", target: 5, reward: 4000, f: pl3 },
+    { id: "win3", label: "Win 3 races this season", target: 3, reward: 6000, f: won },
+    { id: "prize60", label: "Earn $60,000 in prize money", target: 60000, reward: 5000, f: pz },
     { id: "champ1", label: "Race in a championship round", target: 1, reward: 2500, f: e => e.off ? 1 : 0 },
   ];
+  // the objectives grow with the stable (ambition.js decides the level when the season begins and keeps it all season: C.amb.season). The first of each set is the primary ambition. `s` reads the stable instead of the runs
+  const best = C => Math.max(0, ...(C.horses || []).filter(h => h && h.attrs).map(h => rateOf(h.attrs)));
+  const GOAL_SETS = [null, GOALS,
+    [ { id: "l2win4", label: "Win 4 races this season", target: 4, reward: 9000, f: won, main: 1 }, { id: "l2city", label: "Finish in the first three on a city course", target: 1, reward: 6000, f: e => pl3(e) && /randwick|flemington|rosehill|caulfield|moonee|sandown|eagle farm/i.test((SX.BY_ID[e.raceId] || {}).venue || "") ? 1 : 0 },
+      { id: "l2prize", label: "Earn $90,000 in prize money", target: 90000, reward: 8000, f: pz }, { id: "l2dist", label: "Win at 2,000 m or further", target: 1, reward: 6000, f: e => won(e) && e.dist >= 2000 ? 1 : 0 }, { id: "l2rate", label: "Develop a horse to a rating of 68", target: 68, reward: 5000, s: best } ],
+    [ { id: "l3list", label: "Win a Listed or Group race", target: 1, reward: 20000, f: e => won(e) && rk(e) >= 2 ? 1 : 0, main: 1 }, { id: "l3win5", label: "Win 5 races this season", target: 5, reward: 14000, f: won }, { id: "l3prize", label: "Earn $200,000 in prize money", target: 200000, reward: 15000, f: pz },
+      { id: "l3place", label: "Finish in the first three in 3 feature races", target: 3, reward: 12000, f: e => pl3(e) && rk(e) >= 2 ? 1 : 0 }, { id: "l3rate", label: "Develop a horse to a rating of 74", target: 74, reward: 10000, s: best } ],
+    [ { id: "l4g1", label: "Finish in the first three of a Group 1", target: 1, reward: 40000, f: e => pl3(e) && rk(e) >= 5 ? 1 : 0, main: 1 }, { id: "l4group", label: "Win 2 Group races", target: 2, reward: 30000, f: e => won(e) && rk(e) >= 3 ? 1 : 0 }, { id: "l4prize", label: "Earn $500,000 in prize money", target: 500000, reward: 30000, f: pz },
+      { id: "l4both", label: "Win a feature race under 1,600 m and one at 2,000 m or more", target: 2, reward: 30000, m: M => (M.some(e => won(e) && rk(e) >= 2 && e.dist < 1600) ? 1 : 0) + (M.some(e => won(e) && rk(e) >= 2 && e.dist >= 2000) ? 1 : 0) }, { id: "l4rate", label: "Develop a horse to a rating of 80", target: 80, reward: 20000, s: best } ],
+    [ { id: "l5g1", label: "Win 2 Group 1 races", target: 2, reward: 100000, f: e => won(e) && rk(e) >= 5 ? 1 : 0, main: 1 }, { id: "l5group", label: "Win 4 Group races", target: 4, reward: 60000, f: e => won(e) && rk(e) >= 3 ? 1 : 0 }, { id: "l5prize", label: "Earn $1,500,000 in prize money", target: 1500000, reward: 60000, f: pz },
+      { id: "l5pair", label: "Win Group races with 2 different horses", target: 2, reward: 60000, m: M => new Set(M.filter(e => won(e) && rk(e) >= 3).map(e => e.hid)).size }, { id: "l5crown", label: "Finish in the first three of The Everest or the Melbourne Cup", target: 1, reward: 50000, f: e => pl3(e) && (SX.BY_ID[e.raceId] || {}).crown ? 1 : 0 } ],
+  ];
   function goalsOf(C) {
-    const sn = seasonOfDay(C.day), hs = (C.horses || []).filter(h => h && Array.isArray(h.history)), out = [];
-    const mine = []; for (const h of hs) for (const e of h.history) if (e && finite(e.day) && seasonOfDay(e.day) === sn) mine.push({ hid: h.id, place: e.dnf ? 0 : e.place | 0, prize: e.prize, off: !!e.off });
-    for (const g of GOALS) { const v = mine.reduce((a, e) => a + g.f(e), 0), key = "goal:s" + sn + ":" + g.id; out.push({ id: g.id, label: g.label, value: Math.min(v, g.target), target: g.target, reward: g.reward, done: v >= g.target, paid: applied(C, key), key }); }
+    const sn = seasonOfDay(C.day), hs = (C.horses || []).filter(h => h && Array.isArray(h.history)), out = [], lv = isObj(C.amb) && isObj(C.amb.season) && C.amb.season.n === sn ? clampN(C.amb.season.lvl | 0, 1, 5) : 1;
+    const mine = []; for (const h of hs) for (const e of h.history) if (e && finite(e.day) && seasonOfDay(e.day) === sn) mine.push({ hid: h.id, raceId: e.raceId, dist: e.dist | 0, place: e.dnf ? 0 : e.place | 0, prize: e.prize, off: !!e.off });
+    const put = g => { const v = g.s ? g.s(C) : g.m ? g.m(mine) : mine.reduce((a, e) => a + g.f(e), 0), key = "goal:s" + sn + ":" + g.id; out.push({ id: g.id, label: g.label, value: Math.min(v, g.target), target: g.target, reward: g.reward, main: !!g.main, done: v >= g.target, paid: applied(C, key), key }); };
+    GOAL_SETS[lv].forEach(put);
     // a goal that needs two different winners (only offered once there is more than one horse)
-    if ((C.horses || []).length > 1) { const w = new Set(mine.filter(e => e.place === 1).map(e => e.hid)).size, key = "goal:s" + sn + ":twowin"; out.push({ id: "twowin", label: "Win with two different horses this season", value: Math.min(w, 2), target: 2, reward: 5000, done: w >= 2, paid: applied(C, key), key }); }
-    return { season: sn, goals: out, total: out.reduce((a, g) => a + g.reward, 0), earned: out.filter(g => g.paid).reduce((a, g) => a + g.reward, 0) };
+    if ((C.horses || []).length > 1 && lv < 5) { const w = new Set(mine.filter(e => e.place === 1).map(e => e.hid)).size, key = "goal:s" + sn + ":twowin"; out.push({ id: "twowin", label: "Win with two different horses this season", value: Math.min(w, 2), target: 2, reward: 5000, done: w >= 2, paid: applied(C, key), key }); }
+    return { season: sn, level: lv, goals: out, total: out.reduce((a, g) => a + g.reward, 0), earned: out.filter(g => g.paid).reduce((a, g) => a + g.reward, 0) };
   }
   // pay every completed, unpaid goal of this season (idempotent: the ledger key is per season and goal)
   function claimGoals(C) {
@@ -961,8 +978,8 @@ const CORE = (() => {
   }
   // the farm clock's saved state: { day, t }. Reads and repairs; never advances anything
   function clockOf(C) { const f = isObj(C.farm) ? C.farm : (C.farm = { state: "default" }), c = f.clock; if (!isObj(c) || c.day !== dayInt(C.day) || !finite(c.t) || c.t < CLOCK.start || c.t > CLOCK.dusk) f.clock = { day: dayInt(C.day), t: CLOCK.start }; return f.clock; }
-  return { HOF, hofEntry, retireHorse, retirePrompt, autoRetire, retireWhy, MKT, MCATS, MCAT_ORDER, valueOf, marketSync, marketView, marketOffer, marketBuy, marketGen, sellQuote, sellHorse, createFee, ratingOf: rateOf, DEV, PLANS, DRILL_ATTR, devRec, addProg, trainSession, autoDay, setPlan, devReport, peaking, raceAttrs, FACILITIES, STAFFROLES, FAC_CAP, facLevel, staffOf, facEffects, buyFacility, hireStaff, fireStaff, staffDaily, wash, ECON, weekOf, fmtMoney, purseFace, purseLabel, entryFee, econOf, sponsorWeekly, weeklyBill, payBill, chargeWeeks, payEntry, clubOffer, clubAdvance, repayFromPrize, addRep, milestones, CARE, careRec, careStatus, readiness, groom, feed, prepare, unprepare, drillReward, restDay, V, SAVE_KEY, EPOCH_YEAR, START_CASH, LEGACY_CAP, FAC_KEYS, STAFF_KEYS, TODS, TOD_LABEL, WX_LABEL, OPT_PER_SEASON,
-    CLOCK, fmtClock, sessionFor, farmDay, placeAt, clockOf, postWork, farmTasks, GOALS, goalsOf, claimGoals, cleanPlayer, parts, dateOf: day => new Date(T0 + dayInt(day) * MS), fmtDate, seasonYear, seasonLabel, seasonOfDay, seasonStartDay, seasonEndDay, dowOf, daysUntil,
+  return { HOF, hofEntry, retireHorse, retirePrompt, autoRetire, retireWhy, MKT, MCATS, MCAT_ORDER, valueOf, marketSync, marketView, marketOffer, marketBuy, marketGen, sellQuote, sellHorse, createFee, ratingOf: rateOf, DEV, PLANS, DRILL_ATTR, devRec, addProg, trainSession, autoDay, setPlan, devReport, peaking, raceAttrs, FACILITIES, STAFFROLES, FAC_CAP, facLevel, staffOf, facEffects, buyFacility, hireStaff, fireStaff, staffDaily, wash, ECON, weekOf, fmtMoney, purseFace, purseLabel, entryFee, econOf, sponsorWeekly, weeklyBill, payBill, chargeWeeks, feeWaived, payEntry, clubOffer, clubAdvance, repayFromPrize, addRep, milestones, CARE, careRec, careStatus, readiness, groom, feed, prepare, unprepare, drillReward, restDay, V, SAVE_KEY, EPOCH_YEAR, START_CASH, LEGACY_CAP, FAC_KEYS, STAFF_KEYS, TODS, TOD_LABEL, WX_LABEL, OPT_PER_SEASON,
+    CLOCK, fmtClock, sessionFor, farmDay, placeAt, clockOf, postWork, farmTasks, GOALS, GOAL_SETS, goalsOf, claimGoals, cleanPlayer, parts, dateOf: day => new Date(T0 + dayInt(day) * MS), fmtDate, seasonYear, seasonLabel, seasonOfDay, seasonStartDay, seasonEndDay, dowOf, daysUntil,
     growthProfile, ageOf, ageStage, devRate, declineRate, raceFitnessCost, recoveryPerDay, fitnessPenalty, formIdx, keepHorse, fillHorse, migratedAge,
     apply, applied, audit, ledgerInit, purseOf, prizeFor, awardPrize, ordinal, ONLINE, onlinePurse, onlineAward, onlineMilestones,
     conditions, placeSeason, syncCalendar, roundEvent, roundStatus, upcoming, nextMeeting, nextOpenRoundDay, skipsBetween,

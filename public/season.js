@@ -368,7 +368,7 @@ const SEASON = (() => {
     const s = C.season;
     for (const d in s.others) {
       const o = s.others[d], target = Math.min(o.rounds.length, Math.round(frac * o.rounds.length));
-      while (o.cur < target) { const res = simulateRound(C, +d, o.cur); o.rounds[o.cur].res = res; recordResult(C, DIVS[d].rounds[o.cur], res, s.n); o.cur++; }
+      while (o.cur < target) { if (!o.rounds[o.cur].res) { const res = simulateRound(C, +d, o.cur); o.rounds[o.cur].res = res; recordResult(C, DIVS[d].rounds[o.cur], res, s.n); } o.cur++; }   // (a race the player was invited to already has its result)
     }
   }
 

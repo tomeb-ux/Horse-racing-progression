@@ -42,6 +42,7 @@ swap('<script src="farm-trip.js"></script>', inline('farm-trip.js'));
 for (const f of ['farm-nav', 'farm-care', 'farm-drive', 'farm-train', 'farm-day', 'farm-life', 'farm-idle', 'farm-ambient', 'farm-tasks', 'farm-loop', 'farm-wash', 'farm-work', 'farm-actors']) swap('<script src="' + f + '.js"></script>', inline(f + '.js'));
 swap('<script src="farm.js"></script>', inline('farm.js'));
 swap('<script src="career-core.js"></script>', inline('career-core.js'));
+swap('<script src="ambition.js"></script>', inline('ambition.js'));
 swap('<script src="career.js"></script>', inline('career.js'));
 swap('<script src="perf.js"></script>', inline('perf.js'));
 const out = path.join(__dirname, '..', 'dist', 'final-furlong-single.html');
