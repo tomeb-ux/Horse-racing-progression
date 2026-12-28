@@ -88,13 +88,15 @@ const FARMGROUND = (() => {
     const cell = o.cell || 70, cells = new Map(), out = [];
     items.forEach((it, i) => { const k = Math.floor(it.x / cell) + "," + Math.floor(it.z / cell); (cells.get(k) || cells.set(k, []).get(k)).push(i); });
     const dm = new THREE.Object3D(), col = new THREE.Color();
+    // leaves throw the shadow of leaves: without this every leaf card shades as a full rectangle and a grove becomes one black slab
+    let leafDepth = null; if (o.shadow !== false && mat.map && mat.alphaTest > 0) { leafDepth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: mat.map, alphaTest: mat.alphaTest, side: THREE.DoubleSide }); mat.addEventListener("dispose", () => leafDepth.dispose()); }
     for (const idx of cells.values()) {
       let cx = 0, cz = 0; for (const i of idx) { cx += items[i].x; cz += items[i].z; } cx /= idx.length; cz /= idx.length;
       const mats = new Float32Array(idx.length * 16), cols = new Float32Array(idx.length * 3), r = W.rng(idx.length * 31 + (cx | 0));
       idx.forEach((i, j) => { const it = items[i]; dm.position.set(it.x, it.y != null ? it.y : heightAt(it.x, it.z) - (o.sink || 0), it.z); dm.rotation.set(0, it.rot != null ? it.rot : r() * TAU, 0); const s = it.s || 1; dm.scale.set(s * (0.9 + r() * 0.2), s * (it.sy || 1), s * (0.9 + r() * 0.2)); dm.updateMatrix(); dm.matrix.toArray(mats, j * 16);
         const v = 0.86 + r() * 0.26; if (it.tint) col.set(it.tint); else col.setRGB(v, v, v * (0.92 + r() * 0.14)); cols[j * 3] = col.r; cols[j * 3 + 1] = col.g; cols[j * 3 + 2] = col.b; });
       let rad = 0; for (const i of idx) rad = Math.max(rad, Math.hypot(items[i].x - cx, items[i].z - cz));
-      const mk = (geo, shadow) => { const m = new THREE.InstancedMesh(geo, mat, idx.length); m.instanceMatrix = new THREE.InstancedBufferAttribute(mats, 16); m.instanceColor = new THREE.InstancedBufferAttribute(cols, 3); m.castShadow = shadow; m.receiveShadow = !!o.receive; m.frustumCulled = false; scene.add(m); return m; };
+      const mk = (geo, shadow) => { const m = new THREE.InstancedMesh(geo, mat, idx.length); m.instanceMatrix = new THREE.InstancedBufferAttribute(mats, 16); m.instanceColor = new THREE.InstancedBufferAttribute(cols, 3); m.castShadow = shadow; m.receiveShadow = !!o.receive; m.frustumCulled = false; if (shadow && leafDepth) m.customDepthMaterial = leafDepth; scene.add(m); return m; };
       out.push({ hi: mk(geoHi, o.shadow !== false), lo: geoLo ? mk(geoLo, false) : null, cx, cz, rad: rad + (o.pad || 14), n: idx.length });
     }
     return out;

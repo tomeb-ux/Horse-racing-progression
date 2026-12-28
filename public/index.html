@@ -4734,7 +4734,8 @@ function perfGraph() {
   g.font = "9px monospace"; g.fillText("16.7", 2, H - 16.7 * sc - 2); g.fillText("33.3", 2, H - 33.3 * sc - 2);
 }
 function frame(now) {
-  requestAnimationFrame(frame); if (typeof GFXSET !== "undefined") { if (GFXSET.skip(now)) return; GFXSET.tick(now); }
+  requestAnimationFrame(frame); if (document.readyState === "loading") { lastT = now; return; }      // no 3D while the scripts are still arriving: it only delays them
+  if (typeof GFXSET !== "undefined") { if (GFXSET.skip(now)) return; GFXSET.tick(now); }
   const rawDt = (now - lastT) / 1000, tF0 = performance.now();
   let dt = Math.min(0.1, rawDt); lastT = now;
   frameN++;
@@ -4745,6 +4746,7 @@ function frame(now) {
   // the farm: its own scene and camera; nothing of the race world is updated or drawn (and the farm is not touched during a race)
   if (ui.state === "farm" && typeof FARM !== "undefined" && FARM.active) { FARM.frame(dt); perfFrame(rawDt, performance.now() - tF0); return; }
   // the main menu (and the screens that sit on it) is drawn over the property, with the Quick Race horse on show
+  if (frameN < 40 && !race && ui.state === "menu" && typeof FARM !== "undefined" && !FARM.showcase && !window.FF_NO_SHOWCASE) return;      // the farm behind the menu is about to be built: preparing the racecourse for one frame first would only delay it
   if (typeof FARM !== "undefined" && FARM.showcase && !race && (ui.state === "menu" || ui.state === "select" || ui.state === "setup" || ui.state === "settings" || ui.state === "how")) { FARM.frame(dt); perfFrame(rawDt, performance.now() - tF0); return; }
   // Career screens: the 3D racing stable is drawn instead of the racecourse
   if (typeof STABLE3D !== "undefined" && STABLE3D.active && !race && ui.state.startsWith("c_")) { STABLE3D.frame(dt); return; }

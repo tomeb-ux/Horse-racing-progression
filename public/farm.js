@@ -524,7 +524,7 @@ const FARM = (() => {
   // the main-menu background: a slow drift over the courtyard, the Quick Race horse on show, your horses in their boxes
   function menuFrame(dt) {
     t += dt; dt = Math.min(dt, 0.1);
-    const a = 0.42 * Math.sin(t * 0.055) - 0.1, r = 15.5, cx = 1.5, cz = -9.0;
+    const a = 0.42 * Math.sin(t * 0.055) - 0.1, r = 14.2, cx = 1.5, cz = -9.0;
     fcam.position.set(cx + Math.sin(a) * r, 1.85 + 0.3 * Math.sin(t * 0.07), cz + Math.cos(a) * r);
     const lx = Math.cos(a) * 3.4, lz = -Math.sin(a) * 3.4;                 // aim a little to the side so the horse sits right of the menu
     fcam.lookAt(cx - lx * 1.0, 1.75, cz - lz * 1.0 - 4); if (Math.abs(fcam.fov - 46) > 0.01) { fcam.fov = 46; fcam.updateProjectionMatrix(); }

@@ -11,6 +11,8 @@
    ===================================================================== */
 const POST = (() => {
   const T = THREE, S = FFR.S, r = renderer, raw = r.render, gl2 = r.capabilities.isWebGL2, U = FFR.U; r.__ffRaw = raw; r.info.autoReset = false;
+  // the counters shown to the player mean what they always meant: the main view. Shadow drawing is counted on its own.
+  const shadowCount = { calls: 0, tris: 0 }; { const o = r.shadowMap.render; r.shadowMap.render = function () { const i = r.info.render, c = i.calls, t = i.triangles; o.apply(this, arguments); shadowCount.calls += i.calls - c; shadowCount.tris += i.triangles - t; i.calls = c; i.triangles = t; }; }
   const quad = new T.PlaneGeometry(2, 2), qcam = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1), qs = new T.Scene(), qm = new T.Mesh(quad); qm.frustumCulled = false; qs.add(qm);
   const VS = "varying vec2 vU; void main() { vU = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }";
   const mat = (u, f) => new T.ShaderMaterial({ uniforms: u, vertexShader: VS, fragmentShader: f, depthTest: false, depthWrite: false, toneMapped: false });
@@ -118,7 +120,7 @@ const POST = (() => {
   const prevVP = new T.Matrix4(), VP = new T.Matrix4(), IV = new T.Matrix4(), pp = new T.Vector3(), pd = new T.Vector3(), cd = new T.Vector3(); let pScene = null, pT = 0, adapt = 1, cine = null, cineK = 0;
   function render(scene, camera) {
     if (r.getRenderTarget() !== null) return raw.call(r, scene, camera);
-    r.info.reset(); const now = performance.now(), dt = Math.min(0.1, Math.max(0.001, (now - pT) / 1000)); pT = now; camera.updateMatrixWorld();
+    r.info.reset(); shadowCount.calls = shadowCount.tris = 0; const now = performance.now(), dt = Math.min(0.1, Math.max(0.001, (now - pT) / 1000)); pT = now; camera.updateMatrixWorld();
     const st = LIGHT.use(scene, camera), o = scene.userData.ffO || {}; if (st) shadows(scene, camera, st); else U.ffSh.value.x = 0;
     // the eye (and the camera) opens up indoors, over about a second
     const md = mode(), inside = st && o.indoors ? o.indoors(camera) : 0, wantA = 1 + 1.15 * inside; adapt = scene !== pScene || now - POST.cutAt < 60 ? wantA : adapt + (wantA - adapt) * Math.min(1, dt * 1.8);
@@ -147,5 +149,5 @@ const POST = (() => {
   const DR = { a: 0, n: 0, ok: 0 }; function dynamic(dt) { DR.a += dt * 1000; if (++DR.n < 40) return; const m = DR.a / DR.n, lim = S.get("fps") === 30 ? 33.4 : S.get("fps") === 120 ? 8.4 : 16.8; DR.a = DR.n = 0; if (m > lim * 1.12 && dyn > 0.6) { dyn = Math.max(0.6, dyn - 0.1); DR.ok = 0; } else if (m < lim * 1.03) { if (++DR.ok > 5 && dyn < 1) { dyn = Math.min(1, dyn + 0.1); DR.ok = 0; } } else DR.ok = 0; }
   r.render = render;
   FFR.onApply(() => { if (!S.get("dyn")) dyn = 1; for (const s of LIGHT.scenes) if (s.userData.ffO) s.userData.ffO.shKey = null; });
-  return { render, raw, can, cutAt: -1e9, cut() { POST.cutAt = performance.now(); }, cinema(o) { cine = o; }, get mode() { return mode(); }, get size() { return R ? [R.w, R.h] : null; }, get scale() { return S.get("scale") * dyn; }, free, SHQ };
+  return { render, raw, can, cutAt: -1e9, cut() { POST.cutAt = performance.now(); }, cinema(o) { cine = o; }, get mode() { return mode(); }, get size() { return R ? [R.w, R.h] : null; }, get scale() { return S.get("scale") * dyn; }, free, SHQ, shadowCount };
 })();

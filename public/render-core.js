@@ -103,7 +103,7 @@ const FFR = (() => {
     const d1 = new Uint8Array(N * N * 4), d2 = new Uint8Array(N * N * 4), H2 = new Float32Array(N * N); for (let i = 0; i < N * N; i++) H2[i] = F[i] * 1.0 + G[i] * 0.10;
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const i = y * N + x, k = i * 4, l = y * N + ((x + 255) & 255), q = y * N + ((x + 1) & 255), u = ((y + 255) & 255) * N + x, d = ((y + 1) & 255) * N + x; d1[k] = F[i] * 255; d1[k + 1] = W[i] * 255; d1[k + 2] = E[i] * 255; d1[k + 3] = G[i] * 255;
       const b = v => Math.max(0, Math.min(255, 127.5 + v * 127.5)); d2[k] = b((H2[l] - H2[q]) * 3); d2[k + 1] = b((H2[u] - H2[d]) * 3); d2[k + 2] = b((W[l] - W[q]) * 1.6); d2[k + 3] = b((W[u] - W[d]) * 1.6); }
-    const mk = d => { const t = new T.DataTexture(d, N, N, T.RGBAFormat); t.wrapS = t.wrapT = T.RepeatWrapping; t.magFilter = T.LinearFilter; t.minFilter = T.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return share(t); };
+    const mk = d => { const t = new T.DataTexture(d, N, N, T.RGBAFormat); t.wrapS = t.wrapT = T.RepeatWrapping; t.magFilter = T.LinearFilter; t.minFilter = T.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 2; ANI.add(t); t.needsUpdate = true; return share(t); };
     noise.a = mk(d1); noise.b = mk(d2); noise.F = F; noise.W = W; noise.E = E; U.ffN1.value = noise.a; U.ffN2.value = noise.b;
   }
   buildNoise();
@@ -242,13 +242,15 @@ const FFR = (() => {
         #pragma unroll_loop_end
       #endif
       ` + a.slice(i1); }
+  // the mirror lookup (eight texture reads) is skipped, not thrown away, when reflections are off
+  C.lights_fragment_maps = C.lights_fragment_maps.replace(/\t(radiance \+= getLightProbeIndirectRadiance[^;]*;)/, "\n#ifdef USE_FOG\n if (ffQ.z > 0.5 && material.specularRoughness < 0.86)\n#endif\n { $1 }").replace(/\t(clearcoatRadiance \+= getLightProbeIndirectRadiance[^;]*;)/, "\n#ifdef USE_FOG\n if (ffQ.z > 0.5)\n#endif\n { $1 }");
   C.lights_fragment_maps += `
     #if defined( USE_FOG ) && defined( RE_IndirectDiffuse )
       irradiance *= ffOccl; irradiance += ffLamp * PI * (0.75 + 0.25 * inverseTransformDirection( geometry.normal, viewMatrix ).y);
       #if defined( STANDARD )
         iblIrradiance *= ffOccl;
         #if defined( USE_ENVMAP )
-        if (ffQ.z < 0.5) radiance = iblIrradiance / PI;                      // reflections off: only an even sheen
+        radiance = mix(radiance, iblIrradiance / PI, ffQ.z < 0.5 ? 1.0 : smoothstep(0.74, 0.86, material.specularRoughness)); if (ffQ.z < 0.5) radiance *= mix(0.55, 1.0, material.specularRoughness);     // reflections off, or a very rough surface: only an even sheen
         radiance = radiance * mix(1.0, ffOccl, 0.9) + ffLamp * 0.22;
         #ifdef CLEARCOAT
           clearcoatRadiance = clearcoatRadiance * mix(1.0, ffOccl, 0.9) + ffLamp * 0.22;
