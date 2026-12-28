@@ -4357,7 +4357,7 @@ const raceHooks = {
   finish: h => { if (h.isPlayer) { audio.finishBell(); audio.roar(h.rank <= 3 ? 1 : 0.7); showMsg(ordinal(race.finishOrder.length) + "!", 2.2); } else if (race.finishOrder.length === 1) audio.roar(0.8); },
   done: () => {},
 };
-function startRace(cfg) {
+function startRace(cfg) { scene.userData.ffWarm = false;
   startUI.cue = undefined; startUI.lunge = null; { const sc = $("startCue"); if (sc) sc.hidden = true; }
   lastRaceCfg = cfg;
   camMode = settings.cam; cam.shotIdx = -1; BC.shot = null; cam.bfov = 0; $("camLabel").textContent = CAM_NAMES[camMode];

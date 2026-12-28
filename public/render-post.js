@@ -119,6 +119,11 @@ const POST = (() => {
 
   // ---------------------------------------------------------------- one frame
   const prevVP = new T.Matrix4(), VP = new T.Matrix4(), IV = new T.Matrix4(), pp = new T.Vector3(), pd = new T.Vector3(), cd = new T.Vector3(); let pScene = null, pT = 0, adapt = 1, cine = null, cineK = 0;
+  // the first frame of a new place draws everything once, in view or not, so that no shader or model has to be prepared later in the middle of a race
+  function draw(scene, camera) {
+    if (scene.userData.ffWarm || !scene.userData.ffLight) return raw.call(r, scene, camera); scene.userData.ffWarm = true;
+    const L = []; scene.traverse(m => { if (m.frustumCulled && (m.isMesh || m.isPoints || m.isLine)) { L.push(m); m.frustumCulled = false; } }); try { raw.call(r, scene, camera); } finally { for (const m of L) m.frustumCulled = true; }
+  }
   function render(scene, camera) {
     if (r.getRenderTarget() !== null) return raw.call(r, scene, camera);
     r.info.reset(); shadowCount.calls = shadowCount.tris = 0; const now = performance.now(), dt = Math.min(0.1, Math.max(0.001, (now - pT) / 1000)); pT = now; camera.updateMatrixWorld();
@@ -129,8 +134,8 @@ const POST = (() => {
     let stop = 1; if (st && st.glare > 0) { _d.fromArray(st.dir); const e = camera.matrixWorld.elements, f = Math.max(0, -(e[8] * _d.x + e[9] * _d.y + e[10] * _d.z)); stop = 1 - 0.58 * st.glare * f * f * (1 - 0.8 * inside); }
     if (st) r.toneMappingExposure = st.expo * adapt * stop * (o.expo || 1); else if (o.lamp) r.toneMappingExposure = o.lamp; U.ffQ2.value.z = r.toneMappingExposure;      // rooms lit by their own lamps say how bright they are
     const g = S.get("grade") && st ? st.grade : [1, 1, 0, 0];
-    if (md < 2) { r.toneMapping = T.CustomToneMapping; if (md === 1) { targets(1); r.setRenderTarget(R.main); raw.call(r, scene, camera); fxM.uniforms.tC.value = R.main.texture; fxM.uniforms.uPx.value.set(1 / R.w, 1 / R.h); pass(fxM, null); r.setRenderTarget(null); } else raw.call(r, scene, camera); pScene = scene; cine = null; return; }
-    targets(2); r.toneMapping = T.NoToneMapping; r.setRenderTarget(R.main); U.ffSh.value.w = 1; raw.call(r, scene, camera); U.ffSh.value.w = 0; const calls = r.info.render.calls, tris = r.info.render.triangles;
+    if (md < 2) { r.toneMapping = T.CustomToneMapping; if (md === 1) { targets(1); r.setRenderTarget(R.main); draw(scene, camera); fxM.uniforms.tC.value = R.main.texture; fxM.uniforms.uPx.value.set(1 / R.w, 1 / R.h); pass(fxM, null); r.setRenderTarget(null); } else draw(scene, camera); pScene = scene; cine = null; return; }
+    targets(2); r.toneMapping = T.NoToneMapping; r.setRenderTarget(R.main); U.ffSh.value.w = 1; draw(scene, camera); U.ffSh.value.w = 0; const calls = r.info.render.calls, tris = r.info.render.triangles;
     const th = Math.tan(camera.fov * Math.PI / 360), as = camera.aspect; PU.tD.value = R.depth; PU.uP.value.set(camera.near, camera.far, th * as, th); PU.uPx.value.set(1 / R.w, 1 / R.h);
     const aoQ = S.get("ao"); let ao = 0;
     if (aoQ > 0) { ao = o.ao || 1; aoM.uniforms.uQ.value = [0, 7, 12, 20][aoQ]; _d.fromArray(st ? st.ldir : [0, 1, 0]).transformDirection(camera.matrixWorldInverse); aoM.uniforms.uSunV.value.set(_d.x, _d.y, _d.z, st && aoQ > 1 && st.cov < 0.5 && r.shadowMap.enabled && !o.noContact ? 0.9 : 0); pass(aoM, R.a1); blurM.uniforms.tA.value = R.a1.texture; blurM.uniforms.uDir.value.set(1 / R.a1.width, 0); pass(blurM, R.a2); blurM.uniforms.tA.value = R.a2.texture; blurM.uniforms.uDir.value.set(0, 1 / R.a1.height); pass(blurM, R.a1); }
