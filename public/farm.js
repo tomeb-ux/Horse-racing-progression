@@ -583,7 +583,7 @@ const FARM = (() => {
     fscene.traverse(visit); if (iscene) iscene.traverse(visit);
     parked = true; return n;
   }
-  function unpark() { if (!parked) return; parked = false; if (typeof PERFLAB !== "undefined") PERFLAB.ev("farm", "back on the farm: GPU resources re-upload over the next frames"); }
+  function unpark() { if (!parked) return; parked = false; if (fscene) fscene.userData.ffWarm = false; if (typeof PERFLAB !== "undefined") PERFLAB.ev("farm", "back on the farm: GPU resources re-upload over the next frames"); }
   // frees the whole property (low-memory mode, a rename, tests); the next enter() rebuilds it
   function dispose(force) {
     if (active && !force) return false;
