@@ -255,7 +255,7 @@ const GFX = (() => {
           float open = ffQ.x > 0.5 ? 1.0 : 0.6;
           float dry = 0.34 * n0.r + 0.28 * n1.r + 0.22 * n2.r + 0.16 * n3.r, thin = 0.0, gLong = 0.0, band = 0.0, wear = 0.0;                                // moisture seen as dryness
           if (uRough > 0.5) { dry = dry * 0.95 + gSl * 1.6 + 0.02 * clamp(vWP.y, 0.0, 12.0) + 0.06; gLong = smoothstep(0.35, 0.65, n2.r * 0.6 + n3.r * 0.4); thin = smoothstep(0.60, 0.86, n1.b * 0.45 + n2.b * 0.30 + n3.r * 0.30 + gSl * 1.6); }
-          else dry = dry * 0.62 - (uLawn > 0.5 ? 0.04 : 0.10);
+          else dry = dry * 0.60 - (uLawn > 0.5 ? 0.05 : 0.13);
           #ifdef USE_UV
           if (uStripe > 0.5) {
             float gz = clamp(1.0 - abs(normalize(vViewPosition).y), 0.0, 1.0), wob = (n3.r - 0.5) * 0.05;
@@ -346,7 +346,7 @@ const GFX = (() => {
       const ms = [].concat(mat);
       const levels = geos.map((g, li) => {
         const geo = shareGeo(g, sphere); for (const k in shared) geo.setAttribute(k, shared[k]);
-        const m = new THREE.InstancedMesh(geo, ms[Math.min(li, ms.length - 1)], idx.length); m.instanceMatrix = im; if (col) m.instanceColor = col;
+        const m = new THREE.InstancedMesh(geo, ms[Math.min(li, ms.length - 1)], idx.length); m.instanceMatrix = im; if (col) m.instanceColor = col; m.frustumCulled = true;               // (three switches this off for instanced meshes; the shared sphere above is the true bound of the whole chunk)
         m.castShadow = li === 0 ? o.shadow !== false : !!o.shadowLo; m.receiveShadow = !!o.receive; if (o.name) m.name = o.name + (li ? "-lod" + li : ""); group.add(m); return m; });
       if (levels.length > 1) addLOD(levels, o.px, o.size, sphere, o.name);
       out.push({ levels, idx, sphere, n: idx.length });
@@ -536,7 +536,7 @@ const GFX = (() => {
         for (const i of cell.idx) { const cw = crowns[i]; cw.cl.forEach((it, k) => { it.m.toArray(im.array, j * 16); cc[j * 3] = cw.cc[k * 3]; cc[j * 3 + 1] = cw.cc[k * 3 + 1]; cc[j * 3 + 2] = cw.cc[k * 3 + 2]; j++; }); }
         const sph = cell.sphere.clone(); sph.center.y += 3; sph.radius += 8;
         const cm = new THREE.InstancedMesh(shareGeo(canopyClump(), sph), canopyMat(), n); cm.instanceMatrix = im; cm.instanceColor = new THREE.InstancedBufferAttribute(cc, 3);
-        cm.castShadow = true; cm.receiveShadow = false; cm.name = "canopy"; cell.levels[0].add(cm);
+        cm.frustumCulled = true; cm.castShadow = true; cm.receiveShadow = false; cm.name = "canopy"; cell.levels[0].add(cm);
       }
     }
   }

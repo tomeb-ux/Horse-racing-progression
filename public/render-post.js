@@ -93,7 +93,7 @@ const POST = (() => {
   function spare(n) { return R[n] || (R[n] = new T.WebGLRenderTarget(R.w, R.h, { type: T.HalfFloatType, format: T.RGBAFormat, minFilter: T.LinearFilter, magFilter: T.LinearFilter, generateMipmaps: false, depthBuffer: false, stencilBuffer: false })); }
 
   // ---------------------------------------------------------------- shadows
-  const SHQ = [null, { near: 1024, ext: 34, far: 0 }, { near: 2048, ext: 44, far: 1024, fext: 210 }, { near: 2048, ext: 36, far: 2048, fext: 270 }, { near: 4096, ext: 42, far: 2048, fext: 330 }];
+  const SHQ = [null, { near: 1024, ext: 19, far: 0 }, { near: 2048, ext: 44, far: 1024, fext: 210 }, { near: 2048, ext: 36, far: 2048, fext: 270 }, { near: 4096, ext: 42, far: 2048, fext: 330 }];
   const _a = new T.Vector3(), _b = new T.Vector3(), _d = new T.Vector3(), _c = new T.Vector3();
   function shadowSetup(scene, sun) {
     const o = scene.userData.ffO, want = r.shadowMap.enabled && settings.shadows !== false && S.get("shadow") > 0, Q = SHQ[S.get("shadow")] || SHQ[1], ds = [0.72, 1, 1.35][S.get("shDist")], near = Math.min(Q.near, typeof GFX !== "undefined" ? GFX.runtimeParams().shadow || Q.near : Q.near), key = [want, near, ds, S.get("shadow"), o.ext || 1].join(); if (sun.castShadow !== want) sun.castShadow = want;
@@ -122,7 +122,7 @@ const POST = (() => {
     const st = LIGHT.use(scene, camera), o = scene.userData.ffO || {}; if (st) shadows(scene, camera, st); else U.ffSh.value.x = 0;
     // the eye (and the camera) opens up indoors, over about a second
     const md = mode(), inside = st && o.indoors ? o.indoors(camera) : 0, wantA = 1 + 1.15 * inside; adapt = scene !== pScene || now - POST.cutAt < 60 ? wantA : adapt + (wantA - adapt) * Math.min(1, dt * 1.8);
-    if (st) r.toneMappingExposure = st.expo * adapt * (o.expo || 1);
+    if (st) r.toneMappingExposure = st.expo * adapt * (o.expo || 1); else if (o.lamp) r.toneMappingExposure = o.lamp;      // rooms lit by their own lamps say how bright they are
     const g = S.get("grade") && st ? st.grade : [1, 1, 0, 0];
     if (md < 2) { r.toneMapping = T.CustomToneMapping; if (md === 1) { targets(1); r.setRenderTarget(R.main); raw.call(r, scene, camera); fxM.uniforms.tC.value = R.main.texture; fxM.uniforms.uPx.value.set(1 / R.w, 1 / R.h); pass(fxM, null); r.setRenderTarget(null); } else raw.call(r, scene, camera); pScene = scene; cine = null; return; }
     targets(2); r.toneMapping = T.NoToneMapping; r.setRenderTarget(R.main); U.ffSh.value.w = 1; raw.call(r, scene, camera); U.ffSh.value.w = 0; const calls = r.info.render.calls, tris = r.info.render.triangles;

@@ -119,7 +119,7 @@ const STABLE3D = (() => {
   // ---------- the building ----------
   function build() {
     if (built) return; built = true;
-    scene = new THREE.Scene(); scene.background = new THREE.Color(0xd8e4ec);
+    scene = new THREE.Scene(); scene.background = new THREE.Color(0xd8e4ec); scene.environment = LIGHT.envFor(ATMO.params("mid_morning", "clear")); scene.fog = new THREE.Fog(0xffffff, 1, 1e4); scene.userData.ffO = { lamp: 0.95 };
     cam = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.05, 200);
     makeMaterials(); sharedGeos();
     // light: soft daylight through the big east doors + windows, gentle warm overheads, neutral fill. One shadow caster.

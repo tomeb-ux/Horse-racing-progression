@@ -518,7 +518,7 @@ const FARM = (() => {
     if (place === "out") stepGuide(dt, P.x, P.z, false);
     const n = frozen || FARMCARE.menuOpen || FARMTRAIN.menuOpen ? null : nearest(); if (n !== near || (n && prompt.hidden)) { near = n; prompt.hidden = !n; } if (n) { const tx = pointText(n); if (prompt.textContent !== tx) prompt.textContent = tx; }
     if (place === "out") { worldStep(dt); animateNearHorses(dt); }
-    renderer.render(place === "in" ? iscene : fscene, fcam);
+    if (place === "in") renderer.render(iscene, fcam); else drawFarm();
   }
 
   // the main-menu background: a slow drift over the courtyard, the Quick Race horse on show, your horses in their boxes

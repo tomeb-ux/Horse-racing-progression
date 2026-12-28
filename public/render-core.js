@@ -364,7 +364,8 @@ const FFR = (() => {
   function kind(m, name, opt) {
     if (!m || !m.isMeshStandardMaterial) return m; m.defines = Object.assign({}, m.defines);
     if (name === "own") m.defines.FF_OWN = 1; else if (KINDS[name] != null) m.defines.FF_KIND = KINDS[name];
-    if (name === "leaf") m.defines.FF_LEAF = (opt && opt.thin) || 8; if (opt && opt.sat) m.defines.FF_SATUR = opt.sat.toFixed(2); if (opt && opt.set) m.setValues(opt.set); return m;
+    if (name === "leaf") m.defines.FF_LEAF = (opt && opt.thin) || 8; if (opt && opt.sat) m.defines.FF_SATUR = opt.sat < 0.76 ? "0.70" : "0.85";      // (two steps only: every extra value would be another shader to compile)
+    if (opt && opt.set) m.setValues(opt.set); return m;
   }
   // the old per-vertex Lambert surfaces take the same physically based path as everything else (matt, not metal), so nothing in a scene is lit by different rules
   T.MeshLambertMaterial = function MeshLambertMaterial(o) { const m = new T.MeshStandardMaterial(Object.assign({ roughness: 0.92, metalness: 0 }, o)); return m; };

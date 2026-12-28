@@ -18,7 +18,7 @@ const FARMHOUSE = (() => {
     const scene = new THREE.Scene(); scene.background = new THREE.Color(0x1a1612);
     const own = { tex: [], geo: [], mat: [] }, im = {}, B = new W.Batch(), col = [], pts = [];
     for (const k of ["timber", "wood", "weather", "paint", "steel", "rubber", "concrete", "straw"]) { const m = W.M[k].clone(); m.envMapIntensity = 0.22; im[k] = m; own.mat.push(m); }
-    scene.environment = GFX.envMap || null;
+    scene.environment = GFX.envMap || null; scene.fog = new THREE.Fog(0xffffff, 1, 1e4); scene.userData.ffO = { lamp: 0.95 };          // (fog so far away it is never seen: it switches on the shared surface and air code)
     const bx = (mat, x0, y0, z0, x1, y1, z1, c, o) => B.box(mat, (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, x1 - x0, y1 - y0, z1 - z0, c, o);
     const colBox = (x0, z0, x1, z1) => col.push({ x0, x1, z0, z1 });
     const CREAM = 0xf0e6cf, TIM = 0x8a6a46, DARK = 0x5a4430, WHITE = 0xf4f1ea;

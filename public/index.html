@@ -862,13 +862,20 @@ function ribbonGeo(off0, off1, y0, y1, vScale, steps) {
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(2800, 2800), new THREE.MeshStandardMaterial({ map: infieldTex, color: 0xc2ceb4, roughness: 1, metalness: 0 }));
   ground.rotation.x = -Math.PI / 2; ground.position.y = -0.05; ground.receiveShadow = true; world.add(ground);
   // infield pond with a soft bank, plus a hedge line inside the rail
-  const pond = new THREE.Mesh(new THREE.CircleGeometry(42, 40), new THREE.MeshPhongMaterial({ color: 0x4f87b5, shininess: 90, specular: 0x9ec9ee }));
+  const pond = new THREE.Mesh(new THREE.CircleGeometry(42, 40), FFR.kind(new THREE.MeshStandardMaterial({ color: new THREE.Color(0.022, 0.040, 0.038), roughness: 0.05, metalness: 0 }), "water"));
   pond.rotation.x = -Math.PI / 2; pond.position.set(60, 0.01, 0); world.add(pond);
   const bank = new THREE.Mesh(new THREE.RingGeometry(42, 47, 40), new THREE.MeshLambertMaterial({ color: 0xb9a76e }));
   bank.rotation.x = -Math.PI / 2; bank.position.set(60, 0.005, 0); world.add(bank);
-  const hedge = new THREE.Mesh(ribbonGeo(-3.2, -2.2, 0, 0.9, 1, 240), new THREE.MeshLambertMaterial({ color: 0x27522a }));
-  const hedgeTop = new THREE.Mesh(ribbonGeo(-3.2, -2.2, 0.9, 0.9, 1, 240), new THREE.MeshLambertMaterial({ color: 0x2f6333 }));
-  world.add(hedge, hedgeTop);
+  // the hedge: a closed, clipped shape with a proper face towards the course. (It used to be a sloping sheet under a flat one, open on the course side: from the saddle that
+  // showed the unlit underside, a long black wedge beside the rail on every bend.)
+  const hedge = (() => {
+    const prof = [[-3.22, 0], [-3.36, 0.5], [-3.08, 0.86], [-2.36, 0.88], [-2.06, 0.52], [-2.18, 0]], N = Math.round(T.lap / 1.6), P = prof.length, pos = [], idx = [], col = [], p = {}, h = (a, b) => { const s = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return s - Math.floor(s); };
+    for (let i = 0; i <= N; i++) for (let k = 0; k < P; k++) { const j = i % N, w = k && k < P - 1 ? 1 : 0.3, r = h(j, k); trackPoint(i / N * T.lap, prof[k][0] + (r - 0.5) * 0.16 * w, p); pos.push(p.x, prof[k][1] * (0.94 + 0.12 * h(j, k + 9)), p.z); const c = (0.55 + 0.45 * Math.min(1, prof[k][1] / 0.6)) * (0.82 + 0.36 * h(j, k + 20)); col.push(0.118 * c, 0.168 * c, 0.066 * c); }
+    for (let i = 0; i < N; i++) for (let k = 0; k < P - 1; k++) { const a = i * P + k, b = a + 1, c = a + P, e = c + 1; idx.push(a, c, b, b, c, e); }
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals();
+    const m = new THREE.Mesh(g, FFR.kind(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0 }), "leaf")); m.castShadow = m.receiveShadow = true; m.name = "hedge"; return m;
+  })();
+  world.add(hedge);
 })();
 
 const finishNear = [];
