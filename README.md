@@ -83,13 +83,12 @@ they kick; they also make mistakes (kicking too early, waiting too long). The ch
 horse, drifts to show a rival you are passing, lifts through the home turn to reveal the straight and drops lower for
 the last 250 m; the jockey camera shows the horse's neck and ears with stabilised, gait-synced motion.
 
-## Graphics: AUTO quality and the performance overlay
-Settings → Graphics quality: **Auto (recommended, default)** · High (fixed) · Medium · Low. AUTO starts from the High
-look and, only if frames are *consistently* slow, steps down in this order: distant crowd detail → distant trees/roses →
-shadow map 2048 → scenery detail → shadow map 1024 → render scale 1.75 → 1.5 → 1.25 → 1.0 (far horses a touch simpler
-only at the last step). It steps back up when there is headroom. Decisions use 1.5 s medians (spikes ignored), need
-two bad windows (one when badly slow) or eight good ones, and wait 3–6 s after each change; a level that failed is not
-retried for 60 s (then 120 s…). The level is remembered. Graphics never touch the simulation.
+## Graphics: presets, individual controls and the performance overlay
+Settings → Graphics quality: **Auto** · Low · **Medium (default)** · High · Ultra. Below it, *Individual graphics controls*
+has 22 separate settings, each explained, with a restore button. Choices are saved in the browser (`ff_quality`, `ff_gfx`).
+Auto starts high and steps down only when frames are *consistently* slow, one part at a time, and steps back up when there
+is headroom. Graphics never touch the simulation. How the renderer works, what is and is not done, the limits and the
+measurements are in `docs/graphics/`.
 Press **F8** in a race for the performance overlay (FPS, average / median / p95 / p99 frame time and spike counts, a
 frame-time graph, CPU per frame split into simulation / render submit, draw calls, triangles, horse LOD, spectators
 drawn by detail level, shadow map, render size, preset and AUTO state). With the overlay on, **F7** switches motion

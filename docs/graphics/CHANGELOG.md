@@ -28,6 +28,9 @@ Only the picture changed. Race simulation, balance, career, controls, courses an
 ## Stables
 - Daylight falls off with distance from the open side, lamps take over inside, and dust hangs in the light.
 
+## Racecourse turf
+- Every course now shows its own turf, with mown bands and worn running line, up to and under the rail.
+
 ## Weather and wind
 - One wind moves trees, grass, flags, water and rain. Surfaces soak gradually and dry slowly. Rain splashes on the ground and stays out of the stables.
 
@@ -48,4 +51,6 @@ Only the picture changed. Race simulation, balance, career, controls, courses an
 | Horses not touching the ground | Disc shadow | Contact shadows and occlusion |
 | Dark stables | One light level everywhere | Room light |
 | Off-screen trees and rails drawn anyway | Culling was off for grouped objects | Culling on |
+| Flemington's course looked straw-coloured or flat | On left-handed courses the track surface was built facing downwards, so it was never drawn; you saw the plain ground below it (true of the earlier version too) | The surface now faces up |
+| The same course green on one run, straw on the next | The ground plane was two 14 km triangles, too coarse for exact depth | Divided into smaller squares |
 | Menu camera passed through a post | Path too wide | Tighter path |
