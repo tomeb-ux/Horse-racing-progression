@@ -69,7 +69,7 @@ const FARMCARE = (() => {
   function buildBoards() {
     disposeBoards(); const st = F.world.stalls, n = st.length, CW = 256, CH = 200, cv = document.createElement("canvas"); cv.width = CW * n; cv.height = CH; const ctx2 = cv.getContext("2d");
     const pos = [], uv = [], idx = []; st.forEach((s, i) => { const x = s.x - 1.55, y = 1.25, z = s.door + 0.045, hw = 0.36, hh = 0.29, b = pos.length / 3; pos.push(x - hw, y - hh, z, x + hw, y - hh, z, x + hw, y + hh, z, x - hw, y + hh, z); const u0 = i / n, u1 = (i + 1) / n; uv.push(u0, 0, u1, 0, u1, 1, u0, 1); idx.push(b, b + 1, b + 2, b, b + 2, b + 3); });
-    const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx);
+    const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx); geo.computeVertexNormals();
     const tex = new THREE.CanvasTexture(cv); tex.encoding = THREE.sRGBEncoding; tex.anisotropy = 4; const mat = new THREE.MeshStandardMaterial({ map: tex, transparent: true, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.65 });
     const mesh = new THREE.Mesh(geo, mat); mesh.frustumCulled = false; mesh.name = "trainingBoards"; F.scene.add(mesh); boards = { mesh, tex, geo, mat, ctx2, CW, CH, n };
     refreshBoards();
@@ -77,7 +77,7 @@ const FARMCARE = (() => {
   function refreshBoards() {
     if (!boards || !F) return; const B = boards, g = B.ctx2; g.clearRect(0, 0, B.CW * B.n, B.CH);
     for (let i = 0; i < B.n; i++) {
-      const horse = F.horses.find(h => h.userData.stallI === i && h.userData.hid); if (!horse) continue; let pts = 0; try { pts = CAREER.training.points(horse.userData.hid); } catch (e) {}
+      const horse = F.horses.find(h => h.userData.stallI === i && h.userData.hid); if (!horse) continue; try { if (CAREER.care.status(horse.userData.hid).groomed) shine(horse); } catch (e) {} let pts = 0; try { pts = CAREER.training.points(horse.userData.hid); } catch (e) {}
       const x = i * B.CW; g.fillStyle = "#6b5238"; g.fillRect(x + 2, 2, B.CW - 4, B.CH - 4); g.fillStyle = "#1f2d25"; g.fillRect(x + 12, 12, B.CW - 24, B.CH - 24);
       g.textAlign = "center"; g.fillStyle = "#e8c35a"; g.font = "800 26px Archivo, Inter, Arial, sans-serif"; g.fillText("TRAINING", x + B.CW / 2, 48);
       g.fillStyle = pts > 0 ? "#f4efe2" : "#7d8a80"; g.font = "900 78px Archivo, Inter, Arial, sans-serif"; g.fillText(String(pts), x + B.CW / 2, 128);
@@ -173,10 +173,12 @@ const FARMCARE = (() => {
     if (kind === "prepare" && !g.userData.tackOn) S.act.tackAt = 0.55;
     F.fig.root.visible = true;
   }
+  // a brushed coat lies flat and takes the light better for the rest of the day
+  function shine(g) { if (!g || g.userData.groomed) return; g.userData.groomed = true; const U = horseCoat(g); if (U) U.uGroom.value = 1; }
   function finish(A) {
     const hid = A.hid, g = A.g; let msg = "", kind = "info"; if (A.led && S.led) S.led.freeze = false;
     try {
-      if (A.kind === "groom") { if (A.res === "cancel") msg = "Left the grooming for later"; else { const r = CAREER.care.groom(hid); msg = r.already ? nameOf(g) + " has already been groomed today" : nameOf(g) + " is glossy and relaxed (composure +" + r.gain + ")" + (A.res === "hand" ? " (a stable hand finished it)" : ""); } }
+      if (A.kind === "groom") { if (A.res === "cancel") msg = "Left the grooming for later"; else { const r = CAREER.care.groom(hid); shine(g); msg = r.already ? nameOf(g) + " has already been groomed today" : nameOf(g) + " is glossy and relaxed (composure +" + r.gain + ")" + (A.res === "hand" ? " (a stable hand finished it)" : ""); } }
       else if (A.kind === "feed") { const r = CAREER.care.feed(hid, A.tier); if (r.ok) msg = r.already ? nameOf(g) + " has already been fed today" : (A.tier === 1 ? "Quality feed: " : "Fed: ") + nameOf(g) + " (composure +" + r.composure + (r.fitness ? ", fitness +" + r.fitness : "") + ")"; else { msg = r.reason === "cash" ? "Not enough cash for quality feed — the stable's feed is free" : "Couldn't feed " + nameOf(g); kind = "warn"; } }
       else if (A.kind === "prepare" && A.untack) { CAREER.care.unprepare(hid); setTack(g, false); msg = nameOf(g) + "'s tack is off and back on the stand"; }
       else if (A.kind === "prepare") { CAREER.care.prepare(hid); setTack(g, true); msg = nameOf(g) + " is saddled and ready"; kind = "good"; }

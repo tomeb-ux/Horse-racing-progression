@@ -259,7 +259,7 @@ const PRESENT = (() => {
     else if (sh.k === "straight") { pt(D + 34, W * 0.5, 10 - 5 * e, tp); pt(D - 240, W * 0.5, 0, tl); fov = 40; }
     else if (sh.k === "gates") { pt(36 - 7 * e, -7, 5.2, tp); pt(2, W * 0.42, 1.4, tl); fov = 40; }
     else { const h = sh.h, lane = laneOff(h.laneF); pt(5.6 - 0.7 * e, lane - 2.3 + 0.8 * e, 2.15, tp); pt(-0.7, lane, 1.75, tl); fov = 40; }
-    if (cut) { CAM.pos.copy(tp); CAM.look.copy(tl); }
+    if (cut) { CAM.pos.copy(tp); CAM.look.copy(tl); POST.cut(); }
     CAM.pos.lerp(tp, Math.min(1, dt * 5)); CAM.look.lerp(tl, Math.min(1, dt * 6)); CAM.fov = fov; applyCam(CAM.look);
   }
 
@@ -344,11 +344,12 @@ const PRESENT = (() => {
       const ang = 0.9 + lt * 0.09; const dx = Math.cos(ang) * fx * 6.2 - Math.sin(ang) * fz * side * 6.2, dz = Math.cos(ang) * fz * 6.2 + Math.sin(ang) * fx * side * 6.2;
       tp = _q2.set(m.position.x + dx, m.position.y + 2.3, m.position.z + dz); tl = new THREE.Vector3(m.position.x + fx * 0.3, m.position.y + 1.55, m.position.z + fz * 0.3); fov = 30;
     }
-    if (cut) { CAM.pos.copy(tp); CAM.look.copy(tl); CAM.fov = fov; }
+    if (cut) { CAM.pos.copy(tp); CAM.look.copy(tl); CAM.fov = fov; POST.cut(); }
     CAM.pos.lerp(tp, Math.min(1, dt * 2.5)); CAM.look.lerp(tl, Math.min(1, dt * 4)); CAM.fov += (fov - CAM.fov) * Math.min(1, dt * 2);
     applyCam(c);
   }
-  function applyCam(focus) {
+  // ceremonies and introductions: the lens is focused on the subject (depth of field, only here and in the replay)
+  function applyCam(focus) { { const d = CAM.pos.distanceTo(CAM.look); POST.cinema(d < 26 ? { focus: d, range: 1.4 + d * 0.12, k: 0.9 } : { focus: d, range: d * 0.6, k: 0.3 }); }
     camera.position.copy(CAM.pos); camera.lookAt(CAM.look); camera.fov = CAM.fov; camera.updateProjectionMatrix();
     sun.position.set(focus.x + 120, 220, focus.z + 80); sun.target.position.set(focus.x, 0, focus.z); sun.target.updateMatrixWorld();
   }
@@ -463,7 +464,7 @@ const PRESENT = (() => {
     if (enc || (lastShot && S.petals)) { const e = enclosureFrame(dt); tp = e.tp; tl = e.tl; fov = e.fov; }
     if (enc) { /* framed above */ }
     else if (lastShot) {
-      const a = S.trophyAt; { const sd = S.petals ? -1 : 1; const al = S.petals ? 1.4 : -3; tp = _q2.set(a.x + q.nx * 4.2 * sd + q.hx * al, 2.1, a.z + q.nz * 4.2 * sd + q.hz * al); } tl = a.clone(); tl.y -= 0.35; fov = 30;
+      const a = S.trophyAt; { const sd = -1, al = 1.4; tp = _q2.set(a.x + q.nx * 4.2 * sd + q.hx * al, 2.1, a.z + q.nz * 4.2 * sd + q.hz * al); } tl = a.clone(); tl.y -= 0.35; fov = 30;
     } else {
       // from the infield side, slowly swinging round: the horse side-on with the grandstand and the crowd behind it
       const a = -0.75 + S.t * 0.13, R = 8.5, dx = -q.nx * Math.cos(a) + q.hx * Math.sin(a), dz = -q.nz * Math.cos(a) + q.hz * Math.sin(a);
@@ -471,7 +472,7 @@ const PRESENT = (() => {
       tl = new THREE.Vector3(m.position.x, 1.2, m.position.z);
     }
     const shot = lastShot ? 2 : enc ? 1 : 0, cut = shot !== S.lastShot; S.lastShot = shot;
-    if (cut || S.t < 0.05) { CAM.pos.copy(tp); CAM.look.copy(tl); CAM.fov = fov; }
+    if (cut || S.t < 0.05) { POST.cut(); CAM.pos.copy(tp); CAM.look.copy(tl); CAM.fov = fov; }
     CAM.pos.lerp(tp, Math.min(1, dt * 3)); CAM.look.lerp(tl, Math.min(1, dt * 5)); CAM.fov += (fov - CAM.fov) * Math.min(1, dt * 2);
     if (S.trophy) S.trophy.rotation.y += dt * 0.5;
     applyCam(m.position);

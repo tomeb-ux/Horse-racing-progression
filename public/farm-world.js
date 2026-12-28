@@ -92,7 +92,7 @@ const FARMWORLD = (() => {
     const bm = G.mats(); M.brick = bm.brick;       // shared with the racecourses (not owned: never disposed here)
     M.leaf = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, side: THREE.DoubleSide });
     M.tuft = new THREE.MeshStandardMaterial({ map: T.tuft, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 1, vertexColors: false });
-    { const k = { timber: "timber", wood: "timber", weather: "painted", iron: "iron", concrete: "concrete", straw: "straw", gravel: "gravel", steel: "steel", paint: "metal", rubber: "rubber", glass: "glass", water: "water", leaf: "leaf", tuft: "leaf" }; for (const n in k) FFR.kind(M[n], k[n], { thin: n === "tuft" ? 7 : 5, sat: n === "leaf" || n === "tuft" ? 0.86 : n === "timber" ? 0.80 : 0 }); }
+    { const k = { timber: "timber", wood: "timber", weather: "painted", iron: "iron", concrete: "concrete", straw: "straw", gravel: "gravel", steel: "steel", paint: "metal", rubber: "rubber", glass: "glass", water: "water", leaf: "leaf", tuft: "leaf" }; for (const n in k) FFR.kind(M[n], k[n], { thin: n === "tuft" ? 7 : 5, sat: n === "leaf" || n === "tuft" ? 0.86 : n === "timber" || n === "wood" ? 0.70 : n === "straw" ? 0.62 : 0 }); }
     M.steel.metalness = 0.9; M.paint.metalness = 0; M.paint.roughness = 0.46; M.iron.metalness = 0.12; M.glass.color.setRGB(0.05, 0.07, 0.08); M.glass.metalness = 0.25; M.glass.envMapIntensity = 1; M.water.color.setRGB(0.020, 0.036, 0.032); M.water.metalness = 0; M.water.envMapIntensity = 1;
   }
 

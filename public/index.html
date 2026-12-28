@@ -436,7 +436,7 @@ body.touch #touchUI{display:flex;}
       <h2 style="font-size:26px;">Settings</h2>
       <div class="setup-box">
         <div class="opt-label">Sound</div><div class="opt-row" id="optSound"></div>
-        <div class="opt-label">Graphics quality</div><div class="opt-row" id="optQuality"></div>
+        <div class="opt-label">Graphics quality</div><div class="opt-row" id="optQuality"></div><div id="optGfx" style="width:100%"></div>
         <div class="opt-label">Race day (career, from the farm)</div><div class="opt-row" id="optJourney"></div>
         <div class="opt-label">Parade ring (Randwick &amp; Flemington)</div><div class="opt-row" id="optParade"></div>
         <div class="opt-label">Winner presentation</div><div class="opt-row" id="optCeleb"></div>
@@ -1891,7 +1891,7 @@ function jockeyGeos() {
   JG.mats = { skin: new THREE.MeshStandardMaterial({ color: 0xc99a78, roughness: 0.7 }), white: new THREE.MeshStandardMaterial({ color: 0xf0ece4, roughness: 0.8 }),
     boot: new THREE.MeshStandardMaterial({ color: 0x141110, roughness: 0.35, metalness: 0.1 }), leather: new THREE.MeshStandardMaterial({ color: new THREE.Color(0x4a3020).convertSRGBToLinear(), roughness: 0.5 }),
     metal: new THREE.MeshStandardMaterial({ color: 0xb8b8b8, roughness: 0.3, metalness: 0.8 }), goggle: new THREE.MeshStandardMaterial({ color: 0x0b0d10, roughness: 0.15, metalness: 0.5 }),
-    blob: new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false }) };
+    blob: new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false, opacity: 0.26 }) };
   { const k = { skin: "skin", white: "cloth", boot: "leather", leather: "leather", metal: "steel", goggle: "plastic" }; for (const n in k) FFR.kind(JG.mats[n], k[n]); JG.mats.metal.metalness = 1; }
   JG.ready = true; return JG;
 }
@@ -1990,19 +1990,19 @@ const coatShader = own => sh => {
         float rim = pow(1.0 - clamp(dot(hN, V), 0.0, 1.0), 3.0) * (1.0 - ffW) * k; reflectedLight.indirectDiffuse *= 1.0 + 0.75 * rim; reflectedLight.directDiffuse *= 1.0 + 0.30 * rim;                  // the soft edge of a hairy surface
         reflectedLight.indirectSpecular *= mix(0.70 * hGloss, 1.0, max(ffW, hHoof)); }`);
 };
-HORSE_MAT.onBeforeCompile = coatShader(COAT_U0);
+HORSE_MAT.defines.FF_KEEP = 1; HORSE_MAT.onBeforeCompile = coatShader(COAT_U0);
 HORSE_MAT.customProgramCacheKey = () => "ffcoat2";
 /* this horse's own coat state. Geometry and textures stay shared; only the material object is cloned (same compiled shader), so
    wetting one horse can never touch another. mode "off" gives the shared dry material back and frees the clone. */
 function horseCoat(g, off) {
   const u = g && g.userData; if (!u || !u.mesh) return null;
-  if (off) { if (u.coatU) { u.mesh.material.dispose(); u.mesh.material = HORSE_MAT; u.coatU = null; } return null; }
+  if (off) { if (u.coatU && u.groomed) { Object.keys(u.coatU).forEach(k => { const d = COAT_DRY()[k], v = u.coatU[k]; if (d && k !== "uGroom" && k !== "uCoatMap") v.value = d.value; }); return null; } if (u.coatU) { u.mesh.material.dispose(); u.mesh.material = HORSE_MAT; u.coatU = null; } return null; }
   if (!u.coatU) { const U = COAT_DRY(), m = HORSE_MAT.clone(); m.onBeforeCompile = coatShader(U); m.customProgramCacheKey = HORSE_MAT.customProgramCacheKey; u.coatU = U; u.mesh.material = m; }
   return u.coatU;
 }
 const EYE_MAT = FFR.kind(new THREE.MeshStandardMaterial({ color: 0x140a05, roughness: 0.04, metalness: 0.0 }), "own");      // wet and dark: it carries the picture of the sky
 const JOCKEY_MAT = FFR.kind(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0.0, skinning: true }), "own");   // satin silks, matte skin and breeches
-JOCKEY_MAT.onBeforeCompile = sh => {
+JOCKEY_MAT.defines.FF_KEEP = 1; JOCKEY_MAT.onBeforeCompile = sh => {
   Object.assign(sh.uniforms, HORSE_U);
   sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute float hair; uniform float uTime, uHairWind; varying float vCloth; varying vec3 vBindJ;")
     .replace("#include <begin_vertex>", `#include <begin_vertex>
@@ -2824,8 +2824,9 @@ function placeHorseMesh(h, prog, laneF, latV, v, dt) {
    flanks heave and slowly settle. Read from the horse's own fatigue; at most one horse gets its own coat material per frame, and only near the camera. */
 let coatTurn = false;
 function hardWork(h, F, v, dt) {
-  const u = h.mesh.userData, s = Math.max(0, Math.min(1, (F - 30) / 45)); if (!u.coatU) { if (s < 0.08 || coatTurn || settings.quality === "low" || (u.lod && u.lod.cur > 1) || camera.position.distanceToSquared(h.mesh.position) > 1600) return; coatTurn = true; }
+  const u = h.mesh.userData, s = Math.max(0, Math.min(1, (F - 30) / 45)); const st = LIGHT.cur, mud = st && st.wet > 0.35 && race && race.dist ? Math.min(1, st.wet * 1.1) * clamp(h.progress / Math.min(race.dist, 1400), 0, 1) : 0; if (!u.coatU) { if (Math.max(s, mud) < 0.08 || coatTurn || settings.quality === "low" || (u.lod && u.lod.cur > 1) || camera.position.distanceToSquared(h.mesh.position) > 1600) return; coatTurn = true; }
   const U = horseCoat(h.mesh); if (!U) return; const pull = Math.max(0, Math.min(1, 1 - v / 11));
+  if (mud > U.uMud.value) U.uMud.value += (mud - U.uMud.value) * Math.min(1, dt * 0.6);                   // kicked-up ground builds on the legs, belly and chest
   U.uSweat.value += (Math.max(U.uSweat.value, 0.85 * s) - U.uSweat.value) * Math.min(1, dt * 0.5);
   U.uBreath.value += ((0.35 + pull * (0.5 + 0.9 * s)) - U.uBreath.value) * Math.min(1, dt * 1.5); U.uBrPh.value = (U.uBrPh.value + dt * 6.2832 * (0.35 + 0.95 * s + 0.3 * pull)) % 6.2832;
 }
@@ -3013,7 +3014,7 @@ function updateCamera(dt) {
     tx = lerp(tx, fx, k); tz = lerp(tz, fz, k); ty = lerp(ty, 3.1, k) + Math.sin(k * Math.PI) * 1.8;
     lx = lerp(lx, rear.x, k); lz = lerp(lz, rear.z, k); ly = lerp(ly, 1.3, k);
   }
-  if (cut || cam.specCut) { cam.specCut = false; camPos.set(tx, ty, tz); camLook.set(lx, ly, lz); }   // (a switch of spectated rider cuts too)
+  if (cut || cam.specCut) { POST.cut(); cam.specCut = false; camPos.set(tx, ty, tz); camLook.set(lx, ly, lz); }   // (a switch of spectated rider cuts too)
   // critically-damped-ish follow: position lags more than look target
   const lb = racing && lookBack.k > 0.01;
   // the jockey camera is fixed to the rider's eyes (no lag, or it would sit behind the rider's own head at speed)
@@ -3930,7 +3931,8 @@ function buildSettings() {
   chipRow($("optJourney"), ["quick", "standard", "full"], settings.journey, v => { settings.journey = v; store.set("journey", v); }, v => ({ quick: "Quick · straight to the race", standard: "Standard · short scenes", full: "Full · do it all" })[v]);
   chipRow($("optParade"), ["majors", "always", "off"], settings.parade, v => { settings.parade = v; store.set("parade", v); }, v => ({ majors: "Feature races", always: "Every race", off: "Off" })[v]);
   chipRow($("optCeleb"), [true, false], settings.celebrate, v => { settings.celebrate = v; store.set("celebrate", v); }, v => v ? "On" : "Off");
-  chipRow($("optQuality"), ["medium", "auto", "low"], settings.quality, v => { settings.quality = v; store.set("quality", v); if (typeof GFX !== "undefined") GFX.applyQuality(); }, v => ({ auto: "Auto (adapts, never above Medium)", medium: "Medium (best, recommended)", low: "Low (integrated graphics)" })[v]);
+  chipRow($("optQuality"), ["auto", "low", "medium", "high", "ultra"], settings.quality, v => { settings.quality = v; store.set("quality", v); FFR.S.clear(false); if (typeof GFX !== "undefined") GFX.applyQuality(); GFXSET.build($("optGfx")); }, v => ({ auto: "Auto (adapts, never above Medium)", low: "Low (integrated graphics)", medium: "Medium (recommended)", high: "High (strong graphics)", ultra: "Ultra (newest, fastest machines)" })[v]);
+  GFXSET.build($("optGfx"));
   chipRow($("optCrowd"), ["full", "light", "off"], settings.crowd, v => { settings.crowd = v; store.set("crowd", v); }, v => v.charAt(0).toUpperCase() + v.slice(1) + " (on reload)");
   chipRow($("optScenery"), ["high", "medium", "low"], settings.scenery, v => { settings.scenery = v; store.set("scenery", v); }, v => v.charAt(0).toUpperCase() + v.slice(1) + " (on reload)");
 
@@ -4309,7 +4311,7 @@ function updateHighlights(dt) {
   const kp = 1 - Math.pow(0.002, dt), kl = 1 - Math.pow(0.0005, dt);
   camPos.x += (tx - camPos.x) * kp; camPos.y += (ty - camPos.y) * kp; camPos.z += (tz - camPos.z) * kp;
   camLook.x += (lx - camLook.x) * kl; camLook.y += (ly - camLook.y) * kl; camLook.z += (lz - camLook.z) * kl;
-  camera.position.copy(camPos); camera.lookAt(camLook); camera.fov = fov; camera.updateProjectionMatrix();
+  camera.position.copy(camPos); camera.lookAt(camLook); camera.fov = fov; camera.updateProjectionMatrix(); { const d = camPos.distanceTo(camLook); POST.cinema({ focus: d, range: d * 0.35, k: 0.55 }); }
   sun.position.set(camera.position.x + sunOff().x, sunOff().y, camera.position.z + sunOff().z); sun.target.position.set(camera.position.x, 0, camera.position.z); sun.target.updateMatrixWorld();
   $("rpSlow").className = "rp-slow" + (slow < 1 ? " on" : ""); $("rpSlow").textContent = slow < 1 ? "Slow motion" : "";
 }
@@ -4725,7 +4727,7 @@ function perfGraph() {
   g.font = "9px monospace"; g.fillText("16.7", 2, H - 16.7 * sc - 2); g.fillText("33.3", 2, H - 33.3 * sc - 2);
 }
 function frame(now) {
-  requestAnimationFrame(frame);
+  requestAnimationFrame(frame); if (typeof GFXSET !== "undefined") { if (GFXSET.skip(now)) return; GFXSET.tick(now); }
   const rawDt = (now - lastT) / 1000, tF0 = performance.now();
   let dt = Math.min(0.1, rawDt); lastT = now;
   frameN++;
@@ -4812,7 +4814,9 @@ else boot();
 <script src="atmosphere.js"></script>
 <script src="render-sky.js"></script>
 <script src="render-post.js"></script>
+<script src="render-fx.js"></script>
 <script src="gfx.js"></script>
+<script src="gfx-settings.js"></script>
 <script src="mp.js"></script>
 <script src="landscape.js"></script>
 <script src="venues.js"></script>

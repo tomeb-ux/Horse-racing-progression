@@ -32,6 +32,7 @@ const FFR = (() => {
     blur:    [[0, 0.35, 0.65, 1], 0, 0, 0, 0],
     bloom:   [[0, 1, 2], 0, 1, 1, 1],
     dof:     [[0, 1], 0, 1, 1, 1],
+    vol:     [[0, 1, 2, 3], 0, 1, 2, 3],
     grade:   [[0, 1], 1, 1, 1, 1],
     fps:     [[0, 30, 60, 120], 0, 0, 0, 0],
     dyn:     [[0, 1], 0, 0, 0, 0],
@@ -50,9 +51,10 @@ const FFR = (() => {
     get over() { return Object.assign({}, over); }, get custom() { return Object.keys(over).some(k => !NOPRESET.includes(k)); },
   };
   function save() { try { if (Object.keys(over).length) localStorage.setItem("ff_gfx", JSON.stringify(over)); else localStorage.removeItem("ff_gfx"); } catch (e) {} }
-  const listeners = [];
+  const listeners = [], ANI = new Set();                              // textures whose sharpness at a glancing angle follows the texture setting
   function apply() {
     U.ffQ.value.x = S.get("mat"); U.ffQ.value.y = S.get("shadow"); U.ffQ.value.z = S.get("refl"); U.ffQ.value.w = S.get("veg"); U.ffQ2.value.x = S.get("atmos"); U.ffQ2.value.y = S.get("clouds"); U.ffQ2.value.z = S.get("wind"); U.ffQ2.value.w = S.get("tex");
+    const an = Math.min([1, 4, 8, 16][S.get("tex")], typeof renderer !== "undefined" ? renderer.capabilities.getMaxAnisotropy() : 1); for (const t of ANI) if (t && t.anisotropy !== an) { t.anisotropy = an; if (t.image) t.needsUpdate = true; }
     for (const f of listeners) { try { f(S); } catch (e) { console.error(e); } }
   }
 
@@ -139,9 +141,9 @@ const FFR = (() => {
 
   C.fog_pars_vertex = `
     #ifdef USE_FOG
-      varying float fogDepth; ${V} uniform vec4 ffCam, ffWind;
+      varying float fogDepth; ${V} uniform vec4 ffCam, ffWind, ffQ;
       // how far a plant leans and shakes at height h above its root: long gusts that travel with the wind, a quicker flutter on top (metres, world space)
-      vec3 ffSway(vec3 root, float h, float flut) { float t = ffCam.w, ph = dot(root.xz, ffWind.xy) * 0.075, g = 0.5 + 0.5 * sin(t * 0.85 - ph) , q = sin(t * 2.4 - ph * 2.3 + root.x * 0.7) , r = sin(t * 6.1 + root.z * 3.1 + h * 5.0); float a = ffWind.z * h; vec2 d = ffWind.xy * a * (0.35 + 0.75 * g + 0.22 * q) + vec2(-ffWind.y, ffWind.x) * a * 0.22 * sin(t * 1.7 + root.z * 0.5) + ffWind.xy * r * flut * ffWind.z; return vec3(d.x, 0.0, d.y); }
+      vec3 ffSway(vec3 root, float h, float flut) { float t = ffCam.w, ph = dot(root.xz, ffWind.xy) * 0.075, g = 0.5 + 0.5 * sin(t * 0.85 - ph) , q = sin(t * 2.4 - ph * 2.3 + root.x * 0.7) , r = sin(t * 6.1 + root.z * 3.1 + h * 5.0); flut *= min(ffQ.w, 2.0) * 0.6; float a = ffWind.z * h * (ffQ.w < 0.5 ? 0.6 : 1.0); vec2 d = ffWind.xy * a * (0.35 + 0.75 * g + 0.22 * q) + vec2(-ffWind.y, ffWind.x) * a * 0.22 * sin(t * 1.7 + root.z * 0.5) + ffWind.xy * r * flut * ffWind.z; return vec3(d.x, 0.0, d.y); }
     #endif`;
   C.fog_vertex = `
     #ifdef USE_FOG
@@ -193,7 +195,7 @@ const FFR = (() => {
       #ifdef USE_FOG
       { // rooms: the sky's light fades with the distance from the open side, lamps and the light off the floor take over
         for (int i = 0; i < FF_ROOMS; i++) { vec4 A = ffRoomA[i], B = ffRoomB[i]; if (A.w <= 0.0) continue; vec3 q = min(vFFW - A.xyz, B.xyz - vFFW); float inN = FF_SAT(min(q.x, min(q.y, q.z)) * 2.2 + 0.5); if (inN <= 0.0) continue;
-          float dp = B.w > 0.0 ? B.z - vFFW.z : vFFW.z - A.z, open = exp(-max(dp, 0.0) * 0.42); ffOccl *= 1.0 - inN * A.w * (1.0 - open); ffLamp += ffRoomC[i].rgb * inN * (0.55 + 0.45 * (1.0 - open)); } }
+          float dp = B.w > 0.0 ? B.z - vFFW.z : vFFW.z - A.z, open = exp(-max(dp, 0.0) * 0.34); ffOccl *= 1.0 - inN * A.w * (1.0 - open); ffLamp += ffRoomC[i].rgb * inN * (0.55 + 0.45 * (1.0 - open)); } }
       #endif`) + `
       #if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct )
         DirectionalLight directionalLight;
@@ -246,6 +248,7 @@ const FFR = (() => {
       #if defined( STANDARD )
         iblIrradiance *= ffOccl;
         #if defined( USE_ENVMAP )
+        if (ffQ.z < 0.5) radiance = iblIrradiance / PI;                      // reflections off: only an even sheen
         radiance = radiance * mix(1.0, ffOccl, 0.9) + ffLamp * 0.22;
         #ifdef CLEARCOAT
           clearcoatRadiance = clearcoatRadiance * mix(1.0, ffOccl, 0.9) + ffLamp * 0.22;
@@ -285,7 +288,7 @@ const FFR = (() => {
         float s1 = texture2D(ffN1, pl * 0.7).r, sc = smoothstep(0.76, 0.86, texture2D(ffN1, pl * 2.3 + 0.2).r); diffuseColor.rgb *= 0.95 + 0.08 * s1 - 0.12 * sc * near; roughnessFactor = FF_SAT(roughnessFactor * (0.75 + 0.5 * s1) + 0.18 * sc); soak = 0.05; sheet = 0.7;
       #elif FF_KIND == 4                                           // corrugated / galvanised iron: spangle, run-off streaks, rust that starts at laps and creeps down
         float sp = texture2D(ffN1, pl * 1.9).g, st = texture2D(ffN1, vec2(pl.x * 0.8, pl.y * 0.05)).r, rust = smoothstep(0.66, 0.92, st * 0.55 + big.b * 0.55 + 0.05 * sp);
-        diffuseColor.rgb *= 0.86 + 0.14 * sp * near + 0.14 * st; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.23, 0.105, 0.045), rust * 0.42); roughnessFactor = FF_SAT(roughnessFactor * (0.78 + 0.4 * sp) + 0.35 * rust); metalnessFactor *= 1.0 - 0.7 * rust; soak = 0.08; sheet = 0.65;
+        diffuseColor.rgb *= 0.86 + 0.14 * sp * near + 0.14 * st; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.23, 0.105, 0.045), rust * 0.20); roughnessFactor = FF_SAT(roughnessFactor * (0.78 + 0.4 * sp) + 0.35 * rust); metalnessFactor *= 1.0 - 0.7 * rust; soak = 0.08; sheet = 0.65;
       #elif FF_KIND == 5 || FF_KIND == 19                          // concrete / asphalt: cloudy, pitted, stained along the joins; tyre-polished patches on tar
         vec4 km1 = texture2D(ffN1, pl * 0.42), km2 = texture2D(ffN1, pl * 2.7); float stain = smoothstep(0.55, 0.85, big.b * 0.6 + km1.r * 0.45), vert = 1.0 - FF_SAT(abs(wn.y) * 1.4), run = vert * smoothstep(0.52, 0.80, texture2D(ffN1, vec2(pl.x * 0.35, pl.y * 0.03)).r);
         diffuseColor.rgb *= (0.86 + 0.20 * km1.r + 0.08 * (km2.a - 0.5) * near) * (1.0 - 0.26 * stain - 0.30 * run); roughnessFactor = FF_SAT(roughnessFactor + 0.12 * (km1.r - 0.5)); wt = ffTilt(wn, ffG1(pl * 2.7) + 0.6 * ffG2(pl * 3.3)) * (FF_KIND == 19 ? 0.34 : 0.15) * near; soak = 0.50; sheet = 0.85;
@@ -315,8 +318,12 @@ const FFR = (() => {
         roughnessFactor = 0.045; vec2 wv = ffWind.xy * ffCam.w; wt = vec3(1.0, 0.0, 1.0) * vec3((ffG1(pl * 0.9 - wv * 0.045) + ffG1(pl * 2.3 + wv.yx * 0.06)).x, 0.0, (ffG1(pl * 0.9 - wv * 0.045) + ffG1(pl * 2.3 + wv.yx * 0.06)).y) * (0.05 + 0.16 * ffWind.z); if (ffWet.z > 0.01) { vec2 rg = ffRings(pl); wt += vec3(rg.x, 0.0, rg.y) * 0.5; } soak = 0.0;
       #elif FF_KIND == 0                                           // anything unnamed: only the faint unevenness every real surface has
         roughnessFactor = FF_SAT(roughnessFactor + 0.10 * (big.r - 0.5)); diffuseColor.rgb *= 0.955 + 0.09 * big.r;
+        #ifndef FF_SATUR
+          diffuseColor.rgb = mix(vec3(ffLum(diffuseColor.rgb)), diffuseColor.rgb, 0.84);
+        #endif
       #endif
       }
+      diffuseColor.rgb *= 0.80 / max(0.80, max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)));                  // nothing in the world is whiter than fresh paint
       // rain: porous things darken, everything takes on a film of water; level places gather it
       if (ffWet.x > 0.003) { float op = ffRoomCover(vFFW), top = FF_SAT(wn.y * 0.75 + 0.45), w = ffWet.x * op * mix(0.45, 1.0, top); 
         diffuseColor.rgb *= 1.0 - soak * 0.62 * w; roughnessFactor = mix(roughnessFactor, min(roughnessFactor, 1.0 - 0.80 * sheet), w * (0.55 + 0.45 * top));
@@ -328,6 +335,14 @@ const FFR = (() => {
     }
     #endif
     `;
+  // what the picture passes need to know, carried in the frame's alpha: 0.5 = never smear this (horses, riders), 0.80–0.99 = standing water, so much
+  C.dithering_fragment = (C.dithering_fragment || "") + `
+    #if defined( USE_FOG ) && defined( FF_KEEP )
+      if (ffSh.w > 0.5) gl_FragColor.a = 0.5;
+    #endif
+    #if defined( USE_FOG ) && defined( FF_GROUND )
+      if (ffSh.w > 0.5) gl_FragColor.a = 1.0 - 0.2 * ffPud;
+    #endif`;
   C.lights_physical_fragment = SURF + C.lights_physical_fragment;
   C.fog_pars_fragment = C.fog_pars_fragment.replace("float ffOccl = 1.0", `
       float ffRoomCover(vec3 p) { float c = 1.0; for (int i = 0; i < FF_ROOMS; i++) { vec4 A = ffRoomA[i], B = ffRoomB[i]; if (A.w <= 0.0) continue; vec3 q = min(p - A.xyz, B.xyz - p); c *= 1.0 - step(0.0, min(q.x, min(q.y, q.z))); } return c; }
@@ -344,8 +359,8 @@ const FFR = (() => {
       { float bk = pow(FF_SAT(dot(-geometry.viewDir, ffSunV)), 4.0) * FF_SAT(1.0 - gHard) * (1.0 - ffPud); reflectedLight.directDiffuse += ffSunRad * material.diffuseColor * vec3(1.15, 1.10, 0.45) * bk * 0.55; }
     #endif`;
 
-  // ---------------------------------------------------------------- materials: a "defines" set survives cloning (three's own copy resets it)
-  { const P = T.MeshStandardMaterial.prototype, cp = P.copy; P.copy = function (s) { cp.call(this, s); if (s.defines) this.defines = Object.assign({}, s.defines); return this; }; }
+  // ---------------------------------------------------------------- materials: a "defines" set and the shader additions survive cloning (three's own copy drops both, which left copies of the turf flat green)
+  { const P = T.MeshStandardMaterial.prototype, cp = P.copy; P.copy = function (s) { cp.call(this, s); if (s.defines) this.defines = Object.assign({}, s.defines); if (Object.prototype.hasOwnProperty.call(s, "onBeforeCompile")) { this.onBeforeCompile = s.onBeforeCompile; if (Object.prototype.hasOwnProperty.call(s, "customProgramCacheKey")) this.customProgramCacheKey = s.customProgramCacheKey; } return this; }; }
   function kind(m, name, opt) {
     if (!m || !m.isMeshStandardMaterial) return m; m.defines = Object.assign({}, m.defines);
     if (name === "own") m.defines.FF_OWN = 1; else if (KINDS[name] != null) m.defines.FF_KIND = KINDS[name];
@@ -356,5 +371,5 @@ const FFR = (() => {
   T.MeshPhongMaterial = function MeshPhongMaterial(o) { o = Object.assign({}, o); const sh = o.shininess == null ? 30 : o.shininess; delete o.shininess; delete o.specular; return new T.MeshStandardMaterial(Object.assign({ roughness: Math.max(0.12, Math.sqrt(2 / (sh + 2))), metalness: 0 }, o)); };
 
   function room(i, a, b, dark, openPlusZ, lamp) { const A = U.ffRoomA.value, B = U.ffRoomB.value, L = U.ffRoomC.value, k = i * 4; A.set([a[0], a[1], a[2], dark], k); B.set([b[0], b[1], b[2], openPlusZ ? 1 : -1], k); L.set([lamp[0], lamp[1], lamp[2], 1], k); }
-  return { S, U, noise, share, kind, KINDS, GLSL: { DECL, SKYMAP, AIR, LIB, TONE }, room, clearRooms() { U.ffRoomA.value.fill(0); }, ROOMS, onApply(f) { listeners.push(f); }, apply };
+  return { S, U, noise, share, kind, KINDS, GLSL: { DECL, SKYMAP, AIR, LIB, TONE }, room, clearRooms() { U.ffRoomA.value.fill(0); }, ROOMS, ANI, onApply(f) { listeners.push(f); }, apply };
 })();

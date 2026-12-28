@@ -14,7 +14,7 @@
 const LIGHT = (() => {
   const T = THREE, U = FFR.U, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, t) => a + (b - a) * t, D2R = Math.PI / 180;
   // sun: [elevation, compass bearing east of north] per time of day — a spring day at about 35° south. World north is +z (stable fronts face it, as they should here), east is −x.
-  const PATH = { early_morning: [9, 82], mid_morning: [36, 58], midday: [66, 6], afternoon: [50, -50], late_afternoon: [26, -70], golden_hour: [9.5, -82], dusk: [1.2, -88], evening: [-7, -95] };
+  const PATH = { early_morning: [17, 78], mid_morning: [36, 58], midday: [66, 6], afternoon: [50, -50], late_afternoon: [26, -70], golden_hour: [12, -80], dusk: [1.2, -88], evening: [-7, -95] };
   const KEYH = ATMO.KEYH;
   const NORTH = 6;
   function sunAt(p) {                                                // the farm clock moves the sun smoothly along the same arc
@@ -55,7 +55,7 @@ const LIGHT = (() => {
 
   // ---------------------------------------------------------------- one look: numbers + textures, cached
   const cache = new Map();
-  const HAZE = { clear: 0.00019, partly_cloudy: 0.00021, overcast: 0.00036, light_rain: 0.00075, rain: 0.0012 };
+  const HAZE = { clear: 0.00019, partly_cloudy: 0.00021, overcast: 0.00036, light_rain: 0.00055, rain: 0.00075 };
   function build(p) {
     const s = sunAt(p), c = p.cloud, night = p.tod === "evening" ? 1 : p.tod === "dusk" ? 0.35 : 0, dir = s.d, el = s.el;
     const tm = 0.055 + 0.05 * c + (p.tod === "early_morning" ? 0.03 : p.tod === "golden_hour" || p.tod === "late_afternoon" ? 0.02 : 0);
@@ -74,7 +74,7 @@ const LIGHT = (() => {
     st.skyAvg = skyMean(st); const E = sunI * Math.max(ldir[1], 0.03) + st.skyAvg[1] * 1.0; st.E = E;
     st.expo = 0.86 * Math.pow(2.55 / Math.max(E, 0.05), 0.62) * (p.tod === "evening" ? 0.80 : p.tod === "dusk" ? 0.62 : 1);                               // exposure follows the light most of the way: dull days stay duller than bright ones
     st.haze = HAZE[p.wx] || HAZE.clear; if (p.tod === "early_morning") st.haze *= 1.5; if (p.tod === "golden_hour" || p.tod === "dusk") st.haze *= 1.25;
-    st.mist = p.tod === "early_morning" ? (c > 0.85 ? 0.0010 : 0.0032) : p.wx === "rain" ? 0.0012 : p.wx === "light_rain" ? 0.0007 : 0;
+    st.mist = p.tod === "early_morning" ? (c > 0.85 ? 0.0010 : 0.0032) : p.wx === "rain" ? 0.0007 : p.wx === "light_rain" ? 0.0007 : 0;
     st.wet = p.wet || 0; st.rain = p.rain || 0; st.cloudShadow = c > 0.2 && c < 0.6 && el > 4 ? 0.62 : 0;
     st.soft = c > 0.6 ? 0.34 : 0.055 + (el < 15 ? 0.03 : 0);                                                    // half-width of a shadow's edge, metres
     st.wind = { clear: 0.45, partly_cloudy: 0.65, overcast: 0.6, light_rain: 0.8, rain: 1.15 }[p.wx] || 0.45; if (p.tod === "early_morning") st.wind *= 0.5;
@@ -87,12 +87,13 @@ const LIGHT = (() => {
     return [0, 1, 2].map(i => lerp(clear[i] * (1 + 0.5 * st.cloud), g * [0.95, 0.98, 1.03][i], st.cov) + st.base[i] + st.glow[i] * 0.2);
   }
   const keyOf = p => p.live ? "L" + Math.round(p.hour * 4) + "/" + p.wx : p.tod + "/" + p.wx;
+  // One sky texture for the whole game: every compiled material keeps a reference to it, so it is painted again when another scene (or another hour) is drawn, never replaced.
+  const LUT = rtSize(LUT_W, LUT_H); LUT.texture.wrapS = T.RepeatWrapping; FFR.share(LUT.texture); U.ffSky.value = LUT.texture; let lutKey = null;
   function textures(st) {
-    const key = st.key; let hit = cache.get(key); if (hit) { hit.t = ++tick; return hit; }
-    const lut = rtSize(LUT_W, LUT_H, { wrapS: T.RepeatWrapping, wrapT: T.ClampToEdgeWrapping }); lut.texture.wrapS = T.RepeatWrapping;
-    const u = lutMat.uniforms; u.sd.value.fromArray(st.dir); u.tm.value = st.tm; u.grey.value = st.cov; u.greyL.value = st.greyL; u.base.value.fromArray(st.base); u.glow.value.fromArray(st.glow); blit(lutScene, lut); FFR.share(lut.texture);
-    hit = { lut, env: null, t: ++tick }; cache.set(key, hit);
-    if (cache.size > 6) { let ok = null, o = null; for (const [k, v] of cache) if (k !== key && !inUse(k) && (!o || v.t < o.t)) { o = v; ok = k; } if (o) { o.lut.dispose(); if (o.env) o.env.dispose(); cache.delete(ok); } }
+    const key = st.key; if (lutKey !== key) { lutKey = key; const u = lutMat.uniforms; u.sd.value.fromArray(st.dir); u.tm.value = st.tm; u.grey.value = st.cov; u.greyL.value = st.greyL; u.base.value.fromArray(st.base); u.glow.value.fromArray(st.glow); blit(lutScene, LUT); }
+    let hit = cache.get(key); if (hit) { hit.t = ++tick; return hit; }
+    hit = { lut: LUT, env: null, t: ++tick }; cache.set(key, hit);
+    if (cache.size > 6) { let ok = null, o = null; for (const [k, v] of cache) if (k !== key && !inUse(k) && (!o || v.t < o.t)) { o = v; ok = k; } if (o) { if (o.env) o.env.dispose(); cache.delete(ok); } }
     return hit;
   }
   let tick = 0; const scenes = new Set(), inUse = k => { for (const s of scenes) if (s.userData.ffLight && s.userData.ffLight.key === k) return true; return false; };
@@ -140,12 +141,13 @@ const LIGHT = (() => {
     const mesh = new T.Mesh(new T.SphereGeometry(radius, 48, 24), m); mesh.frustumCulled = false; mesh.renderOrder = -10; mesh.name = "sky"; mesh.onBeforeRender = (r, s, cam) => { mesh.position.copy(cam.position); mesh.updateMatrixWorld(); mesh.modelViewMatrix.multiplyMatrices(cam.matrixWorldInverse, mesh.matrixWorld); }; return mesh;
   }
   function fillU(u, st, lut) { const c = st.sunC, k = st.tod === "evening" ? 0 : 1; u.uLut.value = lut; u.uSun.value.fromArray(st.dir); const s = st.cov > 0.5 ? 0 : st.sunI * k; u.uSunC.value.set(c[0] * s, c[1] * s, c[2] * s); u.uK.value.set(st.cloud, st.cov, performance.now() / 1000, FFR.S.get("clouds")); u.uK2.value.set(st.tod === "evening" ? 1 : st.tod === "dusk" ? 0.3 * (1 - st.cloud) : 0, st.cov > 0.5 || st.el < -1 ? 0 : 1, 8, 3);
-    const E = st.E, g = [0.115, 0.135, 0.065]; u.uGround.value.set(g[0] * E * lerp(1, c[0], 0.5), g[1] * E, g[2] * E * lerp(1, c[2], 0.5)); }
+    const E = st.E, g = [0.150, 0.146, 0.092]; u.uGround.value.set(g[0] * E * lerp(1, c[0], 0.5), g[1] * E, g[2] * E * lerp(1, c[2], 0.5)); }
+  let PM = null;                                                     // one generator for the whole game: disposing it between skies left the blurred levels of later maps empty
   function envFor(p) {
     const st = state(p), h = textures(st); if (h.env) return h.env.texture;
     const u = mkU(); fillU(u, st, h.lut.texture); u.uK.value.w = Math.min(1, u.uK.value.w); const es = new T.Scene(), em = new T.ShaderMaterial({ uniforms: u, side: T.BackSide, depthWrite: false, toneMapped: false, vertexShader: "varying vec3 vW; void main() { vW = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }", fragmentShader: SKYF(true) });
-    es.add(new T.Mesh(new T.SphereGeometry(50, 48, 24), em)); const pm = new T.PMREMGenerator(renderer), tm = renderer.toneMapping, raw = renderer.render, sh = renderer.shadowMap.autoUpdate; renderer.toneMapping = T.NoToneMapping; if (renderer.__ffRaw) renderer.render = renderer.__ffRaw;
-    try { h.env = pm.fromScene(es, 0, 0.1, 100); } finally { renderer.toneMapping = tm; renderer.render = raw; renderer.shadowMap.autoUpdate = sh; } pm.dispose(); em.dispose(); es.children[0].geometry.dispose(); return h.env.texture;
+    es.add(new T.Mesh(new T.SphereGeometry(50, 48, 24), em)); const pm = PM || (PM = new T.PMREMGenerator(renderer)), tm = renderer.toneMapping, raw = renderer.render, sh = renderer.shadowMap.autoUpdate; renderer.toneMapping = T.NoToneMapping; if (renderer.__ffRaw) renderer.render = renderer.__ffRaw;
+    try { h.env = pm.fromScene(es, 0, 0.1, 100); } finally { renderer.toneMapping = tm; renderer.render = raw; renderer.shadowMap.autoUpdate = sh; } em.dispose(); es.children[0].geometry.dispose(); return h.env.texture;
   }
   const states = new Map();
   function state(p) { const k = keyOf(p); let s = states.get(k); if (s) return s; s = build(p); s.key = k; states.set(k, s); if (states.size > 60) states.delete(states.keys().next().value); return s; }
@@ -156,13 +158,13 @@ const LIGHT = (() => {
     const st = state(p); scenes.add(scene); scene.userData.ffLight = st; scene.userData.ffO = o = Object.assign(scene.userData.ffO || {}, o);
     if (o.sun) { o.sun.color.setRGB(st.sunC[0], st.sunC[1], st.sunC[2]); o.sun.intensity = st.sunI; } if (o.fill) o.fill.intensity = 0; if (o.hemi) o.hemi.intensity = 0;             // everything from the sky comes through the environment map
     scene.environment = envFor(p); if (scene.fog) { const s = st.skyAvg; scene.fog.color.setRGB(s[0], s[1], s[2]); }
-    if (cur === scene) cur = null; return st;
+    cur = null; return st;
   }
   let cur = null;
   function use(scene, camera) {
     const t = performance.now() / 1000; U.ffCam.value.x = camera.position.x; U.ffCam.value.y = camera.position.y; U.ffCam.value.z = camera.position.z; if (camera.parent) { const e = camera.matrixWorld.elements; U.ffCam.value.x = e[12]; U.ffCam.value.y = e[13]; U.ffCam.value.z = e[14]; } U.ffCam.value.w = t % 10000; U.ffWet.value.w = t % 1000;
     const st = scene.userData.ffLight; DU.uK.value.z = t; if (!st) { if (cur !== scene) { cur = scene; FFR.clearRooms(); U.ffAir.value.x = U.ffAir.value.y = U.ffAir.value.w = 0; U.ffSunCol.value.w = 0; U.ffWet.value.x = U.ffWet.value.y = U.ffWet.value.z = 0; U.ffSh.value.x = 0; } return null; }
-    if (cur !== scene || st !== curSt) { cur = scene; curSt = st; const h = textures(st); if (!h.env) scene.environment = envFor(st.p); fillU(DU, st, h.lut.texture); U.ffSky.value = h.lut.texture; FFR.clearRooms(); const rm = (scene.userData.ffO || {}).rooms; if (rm) rm.forEach((q, i) => { if (i < FFR.ROOMS) { const k = 0.16 + (st.night ? 0.10 : 0), b = 0.045 * st.E * (st.night ? 0.3 : 1); FFR.room(i, q.a, q.b, q.dark, q.open > 0, [k * 1.0 + b, k * 0.80 + b * 0.92, k * 0.55 + b * 0.78]); } }); }
+    if (cur !== scene || st !== curSt) { cur = scene; curSt = st; const h = textures(st); if (!h.env) scene.environment = envFor(st.p); fillU(DU, st, h.lut.texture); FFR.clearRooms(); const rm = (scene.userData.ffO || {}).rooms; if (rm) rm.forEach((q, i) => { if (i < FFR.ROOMS) { const k = 0.20 + (st.night ? 0.10 : 0), b = 0.060 * st.E * (st.night ? 0.3 : 1); FFR.room(i, q.a, q.b, q.dark, q.open > 0, [k * 1.0 + b, k * 0.80 + b * 0.92, k * 0.55 + b * 0.78]); } }); }
     const a = FFR.S.get("atmos"), o = scene.userData.ffO || {}; DU.uK.value.w = FFR.S.get("clouds");
     U.ffSun.value.x = st.ldir[0]; U.ffSun.value.y = st.ldir[1]; U.ffSun.value.z = st.ldir[2]; U.ffSun.value.w = 1 - st.cov; U.ffSunCol.value.w = FFR.S.get("clouds") > 0 ? st.cloudShadow : 0;
     U.ffAir.value.x = st.haze * (a === 0 ? 0.7 : 1); U.ffAir.value.y = a > 0 ? st.mist * (o.mist != null ? o.mist : 1) : 0; U.ffAir.value.z = 0.16; U.ffAir.value.w = 1;

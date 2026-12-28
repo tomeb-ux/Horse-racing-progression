@@ -387,10 +387,11 @@ const FARM = (() => {
       return ATMO.params(ATMO.dayPart(C.seed, C.day), ATMO.dayWeather(C.seed, C.day, CORE.parts(C.day).m));
     } catch (e) { return null; }
   }
+  let airFx = null; const drawFarm = () => { if (airFx) airFx.update(fcam, lightState); renderer.render(fscene, fcam); };
   function applyAtmosphere(force) {
     if (!world || typeof ATMO === "undefined") return;
     REF = REF || ATMO.params("mid_morning", "clear"); const p = farmAtmo() || REF; if (!force && farmP && !p.live && farmP.tod === p.tod && farmP.wx === p.wx) return; farmP = p;
-    lightState = LIGHT.apply(fscene, p, { sun: sunLight, hemi, rooms: FARMBUILD.ROOMS, indoors: cam => FARMBUILD.indoors(cam.position) }); hemi.visible = false; world.sunDir.fromArray(lightState.ldir);
+    lightState = LIGHT.apply(fscene, p, { sun: sunLight, hemi, rooms: FARMBUILD.ROOMS, indoors: cam => FARMBUILD.indoors(cam.position) }); hemi.visible = false; world.sunDir.fromArray(lightState.ldir); if (!airFx) airFx = RFX.stables(fscene, { rooms: FARMBUILD.ROOMS, bays: FARMBUILD.BAYS });
     try { WEATHERFX.farmPuddles(fscene, world.heightAt, (p.wet || 0) > 0.3 || p.rain > 0.01); } catch (e) {}                          // Phase 22: puddles after rain
     if (!farmRain && p.rain > 0.01) { farmRain = GFX.createRain(); fscene.add(farmRain); } if (farmRain) farmRain.userData.set(p.rain);
     updateWx();
@@ -472,12 +473,12 @@ const FARM = (() => {
     t += dt; dt = Math.min(dt, 0.1); FARMTASKS.vis();
     try { const dd = CAREER.data && CAREER.data.day; if (dd !== farmDay) { farmDay = dd; applyAtmosphere(); } } catch (e) {} if (farmRain && farmRain.visible) farmRain.userData.tick(dt);
     stepTrans(dt);
-    if (trip) { FARMTRIP.frame(dt); animateNearHorses(dt); renderer.render(fscene, fcam); return; }
+    if (trip) { FARMTRIP.frame(dt); animateNearHorses(dt); drawFarm(); return; }
     if (FARMDRIVE.on) {                                                // driving the rig: its own camera; the world still updates round the camera
       if (!paused) FARMDRIVE.frame(dt); const st = FARMDRIVE.state; if (st) stepGuide(dt, st.x + Math.cos(st.ang) * 9, st.z - Math.sin(st.ang) * 9, true);
-      worldStep(dt); animateNearHorses(dt); renderer.render(fscene, fcam); if (departT > 0) { departT -= dt; if (departT <= 0) runDepart(); } return;
+      worldStep(dt); animateNearHorses(dt); drawFarm(); if (departT > 0) { departT -= dt; if (departT <= 0) runDepart(); } return;
     }
-    if (FARMTRAIN.on) { if (!paused) FARMTRAIN.frame(dt); worldStep(dt); animateNearHorses(dt); renderer.render(fscene, fcam); return; }
+    if (FARMTRAIN.on) { if (!paused) FARMTRAIN.frame(dt); worldStep(dt); animateNearHorses(dt); drawFarm(); return; }
     syncT -= dt; stageT -= dt; if (syncT <= 0) { syncT = 0.5; FARMDAY.sync(); }
     if (stageT <= 0) { stageT = 0.1; const stg = FARMDAY.stage(); if (stg !== lastStage) { lastStage = stg; objective(); } }
     const frozen = blocked();
@@ -530,7 +531,7 @@ const FARM = (() => {
     sunFollow(cx, cz);
     worldStep(dt); animateNearHorses(dt);
     if (showHorse) { showHorse.rotation.y += dt * 0.12; animateHorse(showHorse, 0, 0, 0, 0, 0, 0, dt, null); }
-    renderer.render(fscene, fcam);
+    drawFarm();
   }
 
   // ---------------------------------------------------------------- scene lifecycle (registered with SCENES)
@@ -594,7 +595,7 @@ const FARM = (() => {
     world.dispose(); for (const g of own.geo) g.dispose(); for (const m of own.mat) m.dispose(); own.geo = []; own.mat = [];
     if (fig) { FARMPEOPLE.dispose(fig); fig = null; }
     sunLight.shadow.map && sunLight.shadow.map.dispose(); if (hud) { hud.remove(); delete screens.farm; hud = null; }
-    fscene = null; fcam = null; world = null; built = false; parked = false; return true;
+    if (airFx) { airFx.dispose(); airFx = null; } LIGHT.forget(fscene); fscene = null; fcam = null; world = null; built = false; parked = false; return true;
   }
   SCENES.register("farm", { enter, leave });
   SCENES.register("menu", { enter() { startShowcase(); }, leave() { stopShowcase(); } });

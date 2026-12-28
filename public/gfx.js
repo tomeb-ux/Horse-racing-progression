@@ -138,14 +138,20 @@ const GFX = (() => {
     N = N || 3600; const g = new THREE.BufferGeometry(), base = new Float32Array(N * 6), end = new Float32Array(N * 2), r = rand(51);
     for (let i = 0; i < N; i++) { const x = (r() - 0.5) * 70, y = r() * 40, z = (r() - 0.5) * 70; for (let k = 0; k < 2; k++) { base.set([x, y, z], (i * 2 + k) * 3); end[i * 2 + k] = k; } }
     g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(N * 6), 3)); g.setAttribute("aBase", new THREE.BufferAttribute(base, 3)); g.setAttribute("aEnd", new THREE.BufferAttribute(end, 1));
-    const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, fog: false, uniforms: { uTime: { value: 0 }, uCam: { value: new THREE.Vector3() }, uAlpha: { value: 0.4 }, uL: { value: new THREE.Vector3(0.4, 0.42, 0.46) }, uSpeed: { value: 24 }, uLen: { value: 0.9 }, uWind: { value: new THREE.Vector2(3, 1.2) } },
-      vertexShader: `attribute vec3 aBase; attribute float aEnd; uniform float uTime, uSpeed, uLen; uniform vec3 uCam; uniform vec2 uWind; varying float vA;
+    const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, fog: false, uniforms: { uTime: { value: 0 }, uCam: { value: new THREE.Vector3() }, uAlpha: { value: 0.4 }, uL: { value: new THREE.Vector3(0.4, 0.42, 0.46) }, uSpeed: { value: 24 }, uLen: { value: 0.9 }, uWind: { value: new THREE.Vector2(3, 1.2) }, ffRoomA: FFR.U.ffRoomA, ffRoomB: FFR.U.ffRoomB },
+      vertexShader: `uniform vec4 ffRoomA[4], ffRoomB[4]; attribute vec3 aBase; attribute float aEnd; uniform float uTime, uSpeed, uLen; uniform vec3 uCam; uniform vec2 uWind; varying float vA;
         void main() { float fall = mod(aBase.y - uTime * uSpeed, 40.0); vec3 p = vec3(aBase.x, uCam.y - 14.0 + fall, aBase.z); vec3 dir = normalize(vec3(uWind.x, -uSpeed, uWind.y));
-          p.xz = uCam.xz + mod(p.xz - uCam.xz + 35.0, 70.0) - 35.0; p += vec3(uWind.x, 0.0, uWind.y) * (fall / uSpeed) * 0.0; p -= dir * uLen * aEnd; vA = 1.0 - 0.75 * aEnd; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); }`,
+          p.xz = uCam.xz + mod(p.xz - uCam.xz + 35.0, 70.0) - 35.0; p += vec3(uWind.x, 0.0, uWind.y) * (fall / uSpeed) * 0.0; float nr = length(p - uCam); p -= dir * uLen * aEnd; vA = (1.0 - 0.75 * aEnd) * smoothstep(1.5, 6.0, nr); for (int i = 0; i < 4; i++) { if (ffRoomA[i].w <= 0.0) continue; vec3 q = min(p - ffRoomA[i].xyz, ffRoomB[i].xyz + vec3(0.0, 1.5, 1.4) - p); if (min(q.x, min(q.y, q.z)) > 0.0) vA = 0.0; } gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); }`,
       fragmentShader: `uniform float uAlpha; uniform vec3 uL; varying float vA; void main() { gl_FragColor = vec4(uL, uAlpha * vA);\n#include <tonemapping_fragment>\n#include <encodings_fragment>\n }` });
     const mesh = new THREE.LineSegments(g, m); mesh.frustumCulled = false; mesh.renderOrder = 5; mesh.visible = false; mesh.userData.N = N;
     mesh.onBeforeRender = (rd, sc, cam) => { m.uniforms.uCam.value.copy(cam.position); const st = LIGHT.cur, w = LIGHT.wind; if (st) m.uniforms.uL.value.fromArray(st.skyAvg).multiplyScalar(1.25); m.uniforms.uWind.value.set(w.x * w.s * 5.5, w.z * w.s * 5.5); };      // streaks catch the light of the sky they fall from and lean with the wind
-    mesh.userData.set = (k, dt) => { mesh.visible = k > 0.01; if (!mesh.visible) return; g.setDrawRange(0, Math.floor(N * Math.min(1, 0.25 + 0.75 * k)) * 2); m.uniforms.uAlpha.value = (0.16 + 0.24 * k) * [0.7, 1, 1.15][FFR.S.get("parts")]; m.uniforms.uLen.value = 0.7 + 0.5 * k; };
+    mesh.userData.set = (k, dt) => { mesh.visible = k > 0.01; if (!mesh.visible) return; mesh.userData.splash.set(k); g.setDrawRange(0, Math.floor(N * Math.min(1, 0.25 + 0.75 * k)) * 2); m.uniforms.uAlpha.value = (0.16 + 0.24 * k) * [0.7, 1, 1.15][FFR.S.get("parts")]; m.uniforms.uLen.value = 0.7 + 0.5 * k; };
+    // where the drops land: small crowns that open and vanish on the ground round the camera
+    const SN = 900, sg = new THREE.BufferGeometry(), sp = new Float32Array(SN * 3), sh = new Float32Array(SN); for (let i = 0; i < SN; i++) { sp[i * 3] = (r() - 0.5) * 36; sp[i * 3 + 1] = r(); sp[i * 3 + 2] = (r() - 0.5) * 36; sh[i] = r(); } sg.setAttribute("position", new THREE.BufferAttribute(sp, 3)); sg.setAttribute("aH", new THREE.BufferAttribute(sh, 1));
+    const spm = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, fog: false, uniforms: { uTime: m.uniforms.uTime, uCam: m.uniforms.uCam, uL: m.uniforms.uL, uA: { value: 0.4 }, uH: { value: 700 }, uY: { value: 0 }, ffRoomA: FFR.U.ffRoomA, ffRoomB: FFR.U.ffRoomB },
+      vertexShader: `uniform vec4 ffRoomA[4], ffRoomB[4]; attribute float aH; uniform float uTime, uH, uY; uniform vec3 uCam; varying float vL, vA; void main() { float t = uTime * 3.2 + aH * 7.0, n = floor(t); vL = fract(t); vec2 q = position.xz + vec2(fract(sin(n * 12.9 + aH * 78.2) * 437.5), fract(sin(n * 39.3 + aH * 11.1) * 437.5)) * 9.0; vec3 p = vec3(uCam.x + mod(q.x - uCam.x + 18.0, 36.0) - 18.0, uY + 0.03 + 0.05 * vL, uCam.z + mod(q.y - uCam.z + 18.0, 36.0) - 18.0); vec4 v = viewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * v; gl_PointSize = clamp(uH * (0.05 + 0.10 * vL) / max(-v.z, 0.5), 1.0, 26.0); vA = smoothstep(18.0, 8.0, -v.z); for (int i = 0; i < 4; i++) { if (ffRoomA[i].w <= 0.0) continue; vec3 z = min(p - ffRoomA[i].xyz + 0.1, ffRoomB[i].xyz + vec3(0.0, 0.0, 1.4) - p); if (min(z.x, min(z.y, z.z)) > 0.0) vA = 0.0; } }`,
+      fragmentShader: `uniform vec3 uL; uniform float uA; varying float vL, vA; void main() { vec2 q = gl_PointCoord - vec2(0.5, 0.62); float d = length(q * vec2(1.0, 1.9)), ring = smoothstep(0.10, 0.0, abs(d - 0.16 - 0.30 * vL)) * step(q.y, 0.10 + 0.4 * vL), core = smoothstep(0.10, 0.0, abs(q.x)) * smoothstep(0.02, -0.34, q.y) * (1.0 - vL) * step(q.y, 0.0); float a = (ring * 0.7 + core * 0.5) * (1.0 - vL) * uA * vA; if (a < 0.01) discard; gl_FragColor = vec4(uL * 1.1, a);\n#include <tonemapping_fragment>\n#include <encodings_fragment>\n }` });
+    const spl = new THREE.Points(sg, spm); spl.frustumCulled = false; spl.renderOrder = 5; mesh.add(spl); spl.onBeforeRender = () => { spm.uniforms.uH.value = renderer.domElement.height; }; mesh.userData.splash = { set: k => { spl.visible = FFR.S.get("parts") > 0; spm.uniforms.uA.value = 0.35 + 0.5 * k; sg.setDrawRange(0, Math.floor([0, 500, 900][FFR.S.get("parts")] * Math.min(1, 0.4 + k))); } };
     mesh.userData.tick = dt => { m.uniforms.uTime.value += dt; };
     return mesh;
   }
@@ -243,13 +249,13 @@ const GFX = (() => {
       sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\n#define FF_GROUND\nvarying vec3 vWP; varying vec3 vWN; uniform float uStripe, uLawn, uRough; uniform vec3 uTint; float ffPud = 0.0, gHard = 0.0, gWet = 0.0, gRough = 0.96; vec2 gSlope = vec2(0.0);")
         .replace("#include <clipping_planes_pars_fragment>", "#include <clipping_planes_pars_fragment>\n" + GROUND_LIB)
         .replace("#include <map_fragment>", `
-          vec2 gp = vWP.xz; float gd = length(vViewPosition), gNear = 1.0 - smoothstep(5.0, 26.0, gd), gMid = 1.0 - smoothstep(45.0, 210.0, gd); vec3 gn = normalize(vWN); float gSl = 1.0 - clamp(gn.y, 0.0, 1.0);
+          vec2 gp = vWP.xz; float gd = length(vViewPosition), gNear = 1.0 - smoothstep(5.0, 26.0, gd), gMid = 1.0 - smoothstep(45.0, 210.0, gd); vec3 gn = normalize(vWN); if (gn.y < 0.0) gn = -gn; float gSl = 1.0 - clamp(gn.y, 0.0, 1.0);
           vec4 n0 = gN(gp / 610.0 + 0.21), n1 = gN(gp / 173.0), n2 = gN(gp / 47.0 + 0.5), n3 = gN(gp / 9.3 + 0.3), n4 = gN(gp / 2.1);
-          vec4 bl = ffBreak(map, gp / 2.6); float blade = mapTexelToLinear(bl).g * 5.4;                                                                     // the blades themselves: light tips, dark thatch
+          vec4 bl = ffQ2.w > 0.5 ? ffBreak(map, gp / 2.6) : texture2D(map, gp / 2.6); float blade = mapTexelToLinear(bl).g * 5.4;                                                                     // the blades themselves: light tips, dark thatch
           float open = ffQ.x > 0.5 ? 1.0 : 0.6;
           float dry = 0.34 * n0.r + 0.28 * n1.r + 0.22 * n2.r + 0.16 * n3.r, thin = 0.0, gLong = 0.0, band = 0.0, wear = 0.0;                                // moisture seen as dryness
           if (uRough > 0.5) { dry = dry * 0.95 + gSl * 1.6 + 0.02 * clamp(vWP.y, 0.0, 12.0) + 0.06; gLong = smoothstep(0.35, 0.65, n2.r * 0.6 + n3.r * 0.4); thin = smoothstep(0.60, 0.86, n1.b * 0.45 + n2.b * 0.30 + n3.r * 0.30 + gSl * 1.6); }
-          else dry = dry * 0.62 - 0.04;
+          else dry = dry * 0.62 - (uLawn > 0.5 ? 0.04 : 0.10);
           #ifdef USE_UV
           if (uStripe > 0.5) {
             float gz = clamp(1.0 - abs(normalize(vViewPosition).y), 0.0, 1.0), wob = (n3.r - 0.5) * 0.05;
@@ -257,21 +263,21 @@ const GFX = (() => {
             float lane = step(0.5, fract(vUv.y * 1.333 + wob)) * 2.0 - 1.0, rail = smoothstep(0.60, 0.0, vUv.y);
             band = band * (0.060 + 0.075 * gz) + lane * 0.022;
             // the running line: compacted, thinner and yellower where the fields have been, in streaks along the course
-            float wn = gN(vec2(vUv.x * 0.055, vUv.y * 0.9)).r, ws = gN(vec2(vUv.x * 0.42, vUv.y * 5.0)).r; wear = smoothstep(0.66, 0.10, vUv.y) * smoothstep(0.0, 0.05, vUv.y) * smoothstep(0.30, 0.72, wn * 0.6 + ws * 0.45); dry += 0.05 * rail + 0.15 * wear; thin = max(thin, 0.55 * wear * smoothstep(0.45, 0.8, n4.r * 0.5 + ws * 0.5));
+            float wn = gN(vec2(vUv.x * 0.055, vUv.y * 0.9)).r, ws = gN(vec2(vUv.x * 0.42, vUv.y * 5.0)).r; wear = smoothstep(0.66, 0.10, vUv.y) * smoothstep(0.0, 0.05, vUv.y) * smoothstep(0.30, 0.72, wn * 0.6 + ws * 0.45); dry += 0.03 * rail + 0.11 * wear; thin = max(thin, 0.55 * wear * smoothstep(0.45, 0.8, n4.r * 0.5 + ws * 0.5));
             if (gd < 34.0) { vec2 cq = gp * 1.9, ci = floor(cq), cf = fract(cq) - 0.5; float h1 = fract(sin(dot(mod(ci, 289.0), vec2(12.99, 78.23))) * 43758.54), h2 = fract(h1 * 57.31), h3 = fract(h1 * 131.7);                          // hoof divots
               vec2 o = cf - (vec2(h2, h3) - 0.5) * 0.6; float sz = 0.10 + 0.10 * h3, dm = smoothstep(sz, sz * 0.45, length(o * vec2(1.0, 1.0 + 0.7 * h2))) * step(1.0 - (0.04 + 0.34 * wear + 0.16 * ffWet.x), h1); thin = max(thin, dm * 0.95 * smoothstep(34.0, 16.0, gd)); gSlope += o * dm * 2.2 * gNear; }
           }
           #endif
           if (uLawn > 0.5) { vec2 r = gp / 9.0; band = (smoothstep(0.47, 0.53, fract((r.x + r.y) * 0.5)) * 2.0 - 1.0) * 0.045; }
           dry = clamp(dry, 0.0, 1.0);
-          vec3 gA = mix(vec3(0.052, 0.098, 0.026), vec3(0.086, 0.134, 0.036), n2.r), gB = vec3(0.172, 0.168, 0.066), gC = vec3(0.300, 0.245, 0.118);
-          vec3 tcol = mix(mix(gA, gB, smoothstep(0.30, 0.62, dry)), gC, smoothstep(0.60, 0.92, dry)) * uTint;
+          vec3 gA = mix(vec3(0.058, 0.094, 0.028), vec3(0.090, 0.128, 0.040), n2.r), gB = vec3(0.172, 0.168, 0.066), gC = vec3(0.300, 0.245, 0.118);
+          vec3 tcol = mix(mix(gA, gB, smoothstep(0.34, 0.74, dry)), gC, smoothstep(0.66, 0.96, dry)) * uTint;
           tcol *= mix(1.0, 0.42 + 0.74 * blade, 0.30 + 0.62 * gMid) * (0.88 + 0.26 * n3.r) * (0.92 + 0.16 * n1.g) * (1.0 + band);
           tcol *= mix(1.0, 0.80 + 0.34 * n4.r, (0.4 + 0.6 * gLong) * gMid);
-          gWet = ffWet.x * ffRoomCover(vWP); ffPud = ffWet.y * ffRoomCover(vWP) * smoothstep(0.93, 0.985, gn.y) * smoothstep(0.60 - 0.05 * thin, 0.66, gPool(gp) + 0.05 * n4.r) * (uRough > 0.5 ? 1.0 : 0.75);
+          gWet = ffWet.x * ffRoomCover(vWP); ffPud = ffWet.y * ffRoomCover(vWP) * smoothstep(0.93, 0.985, gn.y) * smoothstep(uRough > 0.5 ? 0.60 : 0.685, uRough > 0.5 ? 0.66 : 0.73, gPool(gp) + 0.05 * n4.r + 0.05 * thin);
           vec3 soil = gSoil(gp, gWet); thin = smoothstep(0.35, 0.75, thin * (0.70 + 0.6 * n4.g)); tcol = mix(tcol, soil, thin * 0.80 * open);
           tcol *= 1.0 - 0.30 * gWet * (1.0 - thin);
-          if (ffQ2.z > 0.5 && ffWind.z > 0.02) { float wv = gN((gp - ffWind.xy * ffCam.w * 5.5) / 74.0).r, w2 = gN((gp - ffWind.xy * ffCam.w * 3.1) / 19.0 + 0.4).r; tcol *= 1.0 + (smoothstep(0.35, 0.75, wv * 0.65 + w2 * 0.35) - 0.45) * (0.10 + 0.20 * gLong) * ffWind.z * (1.0 - gWet * 0.5) * (1.0 - thin); }      // a gust crossing the grass
+          if (ffQ.w > 0.5 && ffWind.z > 0.02) { float wv = gN((gp - ffWind.xy * ffCam.w * 5.5) / 74.0).r, w2 = gN((gp - ffWind.xy * ffCam.w * 3.1) / 19.0 + 0.4).r; tcol *= 1.0 + (smoothstep(0.35, 0.75, wv * 0.65 + w2 * 0.35) - 0.45) * (0.10 + 0.20 * gLong) * ffWind.z * (1.0 - gWet * 0.5) * (1.0 - thin); }      // a gust crossing the grass
           gSlope += (ffG1(gp / 9.3) * 0.10 * (0.4 + gLong) + ffG1(gp / 2.1) * 0.16 * (0.5 + 0.5 * gLong)) * gMid;
           diffuseColor.rgb = tcol;`)
         .replace("#include <roughnessmap_fragment>", `float roughnessFactor = mix(gRough, 0.62, gWet * 0.75); roughnessFactor = mix(roughnessFactor, 0.045, ffPud); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.42, ffPud);`)

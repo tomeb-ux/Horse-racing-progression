@@ -53,14 +53,14 @@ const FARMGROUND = (() => {
           vec4 g1 = gN(gp * 1.15), g2 = gN(gp * 0.31 + 0.13), g3 = gN(gp * 3.9);
           // gravel: stones of different rock, fines washed into the hollows, darker damp channels where water runs off, paler wheel tracks
           vec3 gr = pow(ffBreak(uGravel, gp / 1.9).rgb, vec3(2.2)); float run = smoothstep(0.50, 0.80, gN(gp * 0.043).b * 0.7 + g2.b * 0.35), fines = smoothstep(0.45, 0.75, g2.r * 0.6 + n3.r * 0.4), tr = smoothstep(0.55, 0.80, gN(vec2(gp.x * 0.16 + gp.y * 0.05, gp.y * 0.013)).r);
-          gr = gr * mix(vec3(0.66, 0.63, 0.58), vec3(0.58, 0.51, 0.43), g2.r) * (0.70 + 0.42 * g1.g + 0.16 * (g3.a - 0.5) * gNear); gr = mix(gr, vec3(0.255, 0.198, 0.140) * (0.8 + 0.35 * g1.r), fines * 0.30); gr *= (1.0 - 0.24 * run) * (1.0 + 0.10 * tr);
+          gr = gr * mix(vec3(0.66, 0.63, 0.58), vec3(0.58, 0.51, 0.43), g2.r) * (0.84 + 0.16 * g1.g + 0.10 * g1.r + 0.24 * (g3.a - 0.5) * gNear); gr = mix(gr, vec3(0.255, 0.198, 0.140) * (0.8 + 0.35 * g1.r), fines * 0.30); gr *= (1.0 - 0.24 * run) * (1.0 + 0.10 * tr);
           vec3 dr = mix(gSoil(gp, 0.0) * 1.16, pow(ffBreak(uDirt, gp / 2.4).rgb, vec3(2.2)) * vec3(0.62, 0.55, 0.47), 0.42) * (1.0 - 0.22 * run); dr = mix(dr, diffuseColor.rgb, 0.38 * smoothstep(0.55, 0.8, n4.g * 0.6 + n3.g * 0.4));
           // sand: harrowed in rings round the oval, pocked by hooves near the rail
           float ox = abs(gp.x) - 60.0, od = length(vec2(max(ox, 0.0), gp.y - uOval.x)), lineN = 1.0 - smoothstep(4.0, 17.0, gd), hoof = smoothstep(0.55, 0.30, gN(gp * 0.62).g); vec3 sa = pow(ffBreak(uSand, gp / 1.7).rgb, vec3(2.2)) * vec3(0.60, 0.52, 0.42) * (0.82 + 0.30 * g2.r) * (1.0 - 0.16 * hoof * gMid) * (1.0 + 0.10 * sin(od * 52.0 + e1 * 2.0) * lineN);
           diffuseColor.rgb = mix(diffuseColor.rgb, dr * (1.0 - 0.42 * gWet), mD * 0.94); diffuseColor.rgb = mix(diffuseColor.rgb, gr * (1.0 - 0.40 * gWet), mG); diffuseColor.rgb = mix(diffuseColor.rgb, sa * (1.0 - 0.44 * gWet), mS);
           gHard = clamp(mG + mD + mS, 0.0, 1.0); gRough = mix(0.96, 0.90, gHard);
-          ffPud = max(ffPud * (1.0 - 0.6 * gHard), ffWet.y * ffRoomCover(vWP) * gHard * smoothstep(0.95, 0.99, gn.y) * smoothstep(0.50, 0.57, gPool(gp) + 0.10 * run - 0.05 * tr + 0.03 * e2));
-          vec2 gs = ffG2(gp * 1.15) * 0.34 + ffG2(gp * 3.9) * 0.30 * gNear + ffG1(gp * 0.31) * 0.20; vec2 ss = ffG2(gp * 0.62) * 0.30 + ffG1(gp * 2.0) * 0.14; vec2 rd = normalize(vec2(sign(gp.x) * max(ox, 0.0), gp.y - uOval.x) + 1e-4); ss += rd * cos(od * 52.0 + e1 * 2.0) * 0.22 * lineN;
+          ffPud = max(ffPud * (1.0 - 0.6 * gHard), ffWet.y * ffRoomCover(vWP) * gHard * smoothstep(0.95, 0.99, gn.y) * smoothstep(0.53, 0.60, gPool(gp) + 0.10 * run - 0.05 * tr + 0.03 * e2));
+          vec2 gs = ffG2(gp * 1.15) * 0.12 + ffG2(gp * 3.9) * 0.26 * gNear + ffG1(gp * 0.31) * 0.22 + ffG1(gp * 1.6) * 0.16; vec2 ss = ffG2(gp * 0.62) * 0.30 + ffG1(gp * 2.0) * 0.14; vec2 rd = normalize(vec2(sign(gp.x) * max(ox, 0.0), gp.y - uOval.x) + 1e-4); ss += rd * cos(od * 52.0 + e1 * 2.0) * 0.22 * lineN;
           gSlope = mix(gSlope, gs * gMid, mG); gSlope = mix(gSlope, (ffG1(gp * 0.9) * 0.26 + ffG2(gp * 1.6) * 0.16) * gMid, mD); gSlope = mix(gSlope, ss * gMid, mS);`);
     };
     m.customProgramCacheKey = () => "fffarmground5"; return m;

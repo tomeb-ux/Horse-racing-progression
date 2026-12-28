@@ -21,7 +21,7 @@ swap('<script src="voice.js"></script>', inline('voice.js'));
   for (const c of man.clips) data[c.file] = fs.readFileSync(path.join(dir, c.file)).toString('base64');
   swap('<script src="eleven.js"></script>', '<script>window.__FF_COMM_LIB = ' + JSON.stringify({ manifest: man, data }) + ';</script>\n' + inline('eleven.js')); }
 swap('<script src="atmosphere.js"></script>', inline('atmosphere.js'));
-for (const f of ['render-sky', 'render-post']) swap('<script src="' + f + '.js"></script>', inline(f + '.js'));
+for (const f of ['render-sky', 'render-post', 'render-fx', 'gfx-settings']) swap('<script src="' + f + '.js"></script>', inline(f + '.js'));
 swap('<script src="gfx.js"></script>', inline('gfx.js'));
 swap('<script src="mp.js"></script>', inline('mp.js'));
 swap('<script src="landscape.js"></script>', inline('landscape.js'));

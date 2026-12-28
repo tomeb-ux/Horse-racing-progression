@@ -340,6 +340,8 @@ const FARMBUILD = (() => {
   }
   // the roofed spaces, for the light: daylight reaches in through the open front (+z) and falls away towards the back wall; lamps take over there (FFR.room)
   const ROOMS = [{ a: [S.x0, 0, S.zBack], b: [S.x1, S.eave + 0.1, S.zFront], dark: 0.30, open: 1 }, { a: [S.wing.x0, 0, S.zBack], b: [S.wing.x1, S.eave + 0.1, S.zFront], dark: 0.30, open: 1 }];
-  const indoors = p => { let k = 0; for (const r of ROOMS) { if (p.y > r.b[1] + 0.3) continue; const dx = Math.max(r.a[0] - p.x, p.x - r.b[0], 0), dz = Math.max(r.a[2] - p.z, p.z - r.b[2], 0); k = Math.max(k, 1 - Math.min(1, Math.hypot(dx, dz) / 1.6)); } return k; };
-  return { build, COL, ROOMS, indoors };
+  const indoors = p => { let k = 0; for (const r of ROOMS) { if (p.y > r.b[1] + 0.3) continue; const dx = Math.max(r.a[0] - p.x, p.x - r.b[0], 0), dz = Math.max(r.a[2] - p.z, p.z - r.b[2], 0); k = Math.max(k, 1 - Math.min(1, Math.hypot(dx, dz) / 4.2)); } return k; };
+  // the open fronts, bay by bay, for the shafts of daylight (render-fx.js)
+  const BAYS = []; for (const r of ROOMS) { const n = Math.max(1, Math.round((r.b[0] - r.a[0]) / 4)), w = (r.b[0] - r.a[0]) / n; for (let i = 0; i < n; i++) BAYS.push([r.a[0] + w * i + 0.5, r.a[0] + w * (i + 1) - 0.5, 1.35, r.b[1] - 0.45, r.b[2]]); }
+  return { build, COL, ROOMS, BAYS, indoors };
 })();
