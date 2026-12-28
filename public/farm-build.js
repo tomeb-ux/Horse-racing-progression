@@ -36,7 +36,7 @@ const FARMBUILD = (() => {
       g.fillStyle = bg || "#223a2e"; g.fillRect(0, 0, c.width, c.height); g.strokeStyle = "#d8b45a"; g.lineWidth = 7; g.strokeRect(10, 10, c.width - 20, c.height - 20);
       g.fillStyle = fg || "#f4efe2"; g.textAlign = "center"; g.textBaseline = "middle"; g.font = `700 ${Math.round(c.height * (sub ? 0.36 : 0.44))}px Archivo, Inter, Arial, sans-serif`; g.fillText(text, c.width / 2, c.height * (sub ? 0.38 : 0.52), c.width - 40);
       if (sub) { g.font = `500 ${Math.round(c.height * 0.2)}px Archivo, Inter, Arial, sans-serif`; g.fillStyle = "#d8cfae"; g.fillText(sub, c.width / 2, c.height * 0.76, c.width - 40); }
-      const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; t.anisotropy = 8; const m = new THREE.MeshBasicMaterial({ map: t }), geo = new THREE.PlaneGeometry(w, h);
+      const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; t.anisotropy = 8; const m = FFR.kind(new THREE.MeshStandardMaterial({ map: t, roughness: 0.62 }), "plastic"), geo = new THREE.PlaneGeometry(w, h);
       const mesh = new THREE.Mesh(geo, m); mesh.position.set(x, y, z); mesh.rotation.y = ry || 0; scene.add(mesh); owned.tex.push(t); owned.mat.push(m); owned.geo.push(geo); signs.push(mesh); return mesh;
     };
     // roofs ---------------------------------------------------------------------------------------------------------------------
@@ -338,5 +338,8 @@ const FARMBUILD = (() => {
     const rigIn = FARMRIG.build({ body: "#8b969e", float: "#f0f1ef", stripe: "#1f3a52" }); rigGroup.add(rigIn); Object.assign(rigGroup.userData, rigIn.userData);
     return { colliders: col, segs: seg, points: pts, stalls, meshes, owned, stadium, rig: rigGroup };
   }
-  return { build, COL };
+  // the roofed spaces, for the light: daylight reaches in through the open front (+z) and falls away towards the back wall; lamps take over there (FFR.room)
+  const ROOMS = [{ a: [S.x0, 0, S.zBack], b: [S.x1, S.eave + 0.1, S.zFront], dark: 0.30, open: 1 }, { a: [S.wing.x0, 0, S.zBack], b: [S.wing.x1, S.eave + 0.1, S.zFront], dark: 0.30, open: 1 }];
+  const indoors = p => { let k = 0; for (const r of ROOMS) { if (p.y > r.b[1] + 0.3) continue; const dx = Math.max(r.a[0] - p.x, p.x - r.b[0], 0), dz = Math.max(r.a[2] - p.z, p.z - r.b[2], 0); k = Math.max(k, 1 - Math.min(1, Math.hypot(dx, dz) / 1.6)); } return k; };
+  return { build, COL, ROOMS, indoors };
 })();

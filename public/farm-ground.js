@@ -37,30 +37,40 @@ const FARMGROUND = (() => {
     return tex;
   }
   function groundMaterial(splat) {
-    const m = G.turfMaterial("ground", 0xe6ecd2); m.vertexColors = true; const base = m.onBeforeCompile;
+    const m = G.turfMaterial("ground", 0); m.vertexColors = true; const base = m.onBeforeCompile;          // (vertex colour: red = how dry the paddock is here, green = how lush)
     m.onBeforeCompile = sh => {
-      base(sh); sh.uniforms.uSplat = { value: splat }; sh.uniforms.uGravel = { value: W.T.gravel.map }; sh.uniforms.uDirt = { value: W.T.dirt.map }; sh.uniforms.uSand = { value: W.T.sand.map }; sh.uniforms.uBox = { value: new THREE.Vector4(SPL.x0, SPL.z0, SPL.w, SPL.h) };
-      sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nuniform sampler2D uSplat, uGravel, uDirt, uSand; uniform vec4 uBox;")
-        .replace("#include <color_fragment>", `#include <color_fragment>
-          vec2 spuv = (vWP.xz - uBox.xy) / uBox.zw;
+      base(sh); sh.uniforms.uSplat = { value: splat }; sh.uniforms.uGravel = { value: W.T.gravel.map }; sh.uniforms.uDirt = { value: W.T.dirt.map }; sh.uniforms.uSand = { value: W.T.sand.map }; sh.uniforms.uBox = { value: new THREE.Vector4(SPL.x0, SPL.z0, SPL.w, SPL.h) }; sh.uniforms.uOval = { value: new THREE.Vector2(L.track.cz, (L.track.r0 + L.track.r1) / 2) };
+      sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nuniform sampler2D uSplat, uGravel, uDirt, uSand; uniform vec4 uBox; uniform vec2 uOval;")
+        .replace("dry = dry * 0.95 + gSl * 1.6", "dry = dry * 0.72 + 0.36 * vColor.r - 0.16 * vColor.g + gSl * 1.6")
+        .replace("#include <color_fragment>", `
+          vec2 spuv = (gp - uBox.xy) / uBox.zw;
           vec4 sp = (spuv.x > 0.0 && spuv.x < 1.0 && spuv.y > 0.0 && spuv.y < 1.0) ? texture2D(uSplat, spuv) : vec4(0.0);
-          float nz = texture2D(uGravel, vWP.xz / 1.7).g, nz2 = texture2D(uDirt, vWP.xz / 3.1).r;
-          float mG = smoothstep(0.42, 0.58, sp.r + (nz - 0.5) * 0.5), mD = smoothstep(0.38, 0.62, sp.g + (nz2 - 0.5) * 0.7) * (1.0 - mG), mS = smoothstep(0.45, 0.55, sp.b + (nz - 0.5) * 0.25) * (1.0 - mG);
-          vec3 gr = pow(mix(texture2D(uGravel, vWP.xz / 2.0).rgb, texture2D(uGravel, vWP.xz / 6.7 + 0.37).rgb, 0.45), vec3(2.2));
-          vec3 dr = pow(mix(texture2D(uDirt, vWP.xz / 2.4).rgb, texture2D(uDirt, vWP.xz / 8.0).rgb, 0.4), vec3(2.2));
-          vec3 sa = pow(texture2D(uSand, vWP.xz / 1.9).rgb, vec3(2.2)) * (0.9 + 0.2 * texture2D(uDirt, vWP.xz / 1.1).r);
-          diffuseColor.rgb = mix(diffuseColor.rgb, gr * 0.62, mG); diffuseColor.rgb = mix(diffuseColor.rgb, dr * 0.62, mD); diffuseColor.rgb = mix(diffuseColor.rgb, sa * 0.52, mS);
-          float hard = clamp(mG + mD + mS, 0.0, 1.0);`)
-        .replace("mapN.xy *= normalScale;", "mapN.xy *= normalScale * (1.0 - 0.75 * hard);");
+          // edges: broken by three sizes of noise, so grass creeps in and stones scatter out
+          float e1 = n3.r - 0.5, e2 = n4.r - 0.5, e3 = gN(gp * 1.7).r - 0.5;
+          float mG = smoothstep(0.40, 0.60, sp.r + e1 * 0.34 + e2 * 0.42 + e3 * 0.26), mD = smoothstep(0.34, 0.66, sp.g + e1 * 0.55 + e2 * 0.50) * (1.0 - mG), mS = smoothstep(0.43, 0.57, sp.b + e2 * 0.20 + e3 * 0.14) * (1.0 - mG);
+          float worn = smoothstep(0.02, 0.45, max(sp.r, sp.g) + e1 * 0.3 + e2 * 0.2) * (1.0 - mG) * (1.0 - mD) * (1.0 - mS);                        // the thin, trodden verge between path and paddock
+          diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.215, 0.180, 0.088) * (0.55 + 0.6 * blade), soil, 0.45 + 0.4 * n4.g), worn * 0.62);
+          vec4 g1 = gN(gp * 1.15), g2 = gN(gp * 0.31 + 0.13), g3 = gN(gp * 3.9);
+          // gravel: stones of different rock, fines washed into the hollows, darker damp channels where water runs off, paler wheel tracks
+          vec3 gr = pow(ffBreak(uGravel, gp / 1.9).rgb, vec3(2.2)); float run = smoothstep(0.50, 0.80, gN(gp * 0.043).b * 0.7 + g2.b * 0.35), fines = smoothstep(0.45, 0.75, g2.r * 0.6 + n3.r * 0.4), tr = smoothstep(0.55, 0.80, gN(vec2(gp.x * 0.16 + gp.y * 0.05, gp.y * 0.013)).r);
+          gr = gr * mix(vec3(0.66, 0.63, 0.58), vec3(0.58, 0.51, 0.43), g2.r) * (0.70 + 0.42 * g1.g + 0.16 * (g3.a - 0.5) * gNear); gr = mix(gr, vec3(0.255, 0.198, 0.140) * (0.8 + 0.35 * g1.r), fines * 0.30); gr *= (1.0 - 0.24 * run) * (1.0 + 0.10 * tr);
+          vec3 dr = mix(gSoil(gp, 0.0) * 1.16, pow(ffBreak(uDirt, gp / 2.4).rgb, vec3(2.2)) * vec3(0.62, 0.55, 0.47), 0.42) * (1.0 - 0.22 * run); dr = mix(dr, diffuseColor.rgb, 0.38 * smoothstep(0.55, 0.8, n4.g * 0.6 + n3.g * 0.4));
+          // sand: harrowed in rings round the oval, pocked by hooves near the rail
+          float ox = abs(gp.x) - 60.0, od = length(vec2(max(ox, 0.0), gp.y - uOval.x)), lineN = 1.0 - smoothstep(4.0, 17.0, gd), hoof = smoothstep(0.55, 0.30, gN(gp * 0.62).g); vec3 sa = pow(ffBreak(uSand, gp / 1.7).rgb, vec3(2.2)) * vec3(0.60, 0.52, 0.42) * (0.82 + 0.30 * g2.r) * (1.0 - 0.16 * hoof * gMid) * (1.0 + 0.10 * sin(od * 52.0 + e1 * 2.0) * lineN);
+          diffuseColor.rgb = mix(diffuseColor.rgb, dr * (1.0 - 0.42 * gWet), mD * 0.94); diffuseColor.rgb = mix(diffuseColor.rgb, gr * (1.0 - 0.40 * gWet), mG); diffuseColor.rgb = mix(diffuseColor.rgb, sa * (1.0 - 0.44 * gWet), mS);
+          gHard = clamp(mG + mD + mS, 0.0, 1.0); gRough = mix(0.96, 0.90, gHard);
+          ffPud = max(ffPud * (1.0 - 0.6 * gHard), ffWet.y * ffRoomCover(vWP) * gHard * smoothstep(0.95, 0.99, gn.y) * smoothstep(0.50, 0.57, gPool(gp) + 0.10 * run - 0.05 * tr + 0.03 * e2));
+          vec2 gs = ffG2(gp * 1.15) * 0.34 + ffG2(gp * 3.9) * 0.30 * gNear + ffG1(gp * 0.31) * 0.20; vec2 ss = ffG2(gp * 0.62) * 0.30 + ffG1(gp * 2.0) * 0.14; vec2 rd = normalize(vec2(sign(gp.x) * max(ox, 0.0), gp.y - uOval.x) + 1e-4); ss += rd * cos(od * 52.0 + e1 * 2.0) * 0.22 * lineN;
+          gSlope = mix(gSlope, gs * gMid, mG); gSlope = mix(gSlope, (ffG1(gp * 0.9) * 0.26 + ffG2(gp * 1.6) * 0.16) * gMid, mD); gSlope = mix(gSlope, ss * gMid, mS);`);
     };
-    m.customProgramCacheKey = () => "fffarmground"; return m;
+    m.customProgramCacheKey = () => "fffarmground5"; return m;
   }
   function terrain(scene, mat, owned) {
     const mk = (w, d, sw, sd, yoff, dry0, dry1) => {
       const g = new THREE.PlaneGeometry(w, d, sw, sd); g.rotateX(-Math.PI / 2); const P = g.attributes.position, c = new Float32Array(P.count * 3), col = new THREE.Color();
       for (let i = 0; i < P.count; i++) { const x = P.getX(i), z = P.getZ(i), y = heightAt(x, z); P.setY(i, y + yoff);
         const lush = fbm(x / 26 + 11, z / 26 + 11, 1e6, 6, 3) * 0.7 + fbm(x / 7 + 3, z / 7 + 3, 1e6, 13, 2) * 0.3, dry = sstep(dry0, dry1, Math.max(Math.abs(x) * 0.9, Math.abs(z) * 1.15)) * (0.6 + 0.6 * fbm(x / 70, z / 70, 1e6, 8, 2)) + (1 - lush) * 0.28;
-        col.setRGB(0.98 + 0.55 * dry + 0.06 * lush, 0.74 + 0.16 * dry - 0.12 * (1 - lush) + 0.05 * lush, 0.50 - 0.12 * dry); c[i * 3] = col.r; c[i * 3 + 1] = col.g; c[i * 3 + 2] = col.b; }
+        col.setRGB(Math.min(1, Math.max(0, dry)), Math.min(1, Math.max(0, lush)), 0); c[i * 3] = col.r; c[i * 3 + 1] = col.g; c[i * 3 + 2] = col.b; }
       g.setAttribute("color", new THREE.BufferAttribute(c, 3)); g.computeVertexNormals(); g.computeBoundingSphere(); owned.geo.push(g);
       const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.matrixAutoUpdate = false; scene.add(m); return m;
     };
@@ -69,19 +79,8 @@ const FARMGROUND = (() => {
 
   // ---------------------------------------------------------------- the sky dome (+ matching fog)
   function sky(scene, owned, sunDir) {
-    const g = new THREE.SphereGeometry(900, 32, 16), m = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { sunDir: { value: sunDir }, uHor: { value: new THREE.Vector3(0.74, 0.83, 0.90) }, uMid: { value: new THREE.Vector3(0.50, 0.69, 0.89) }, uTop: { value: new THREE.Vector3(0.25, 0.46, 0.79) }, sunCol: { value: new THREE.Vector3(1.0, 0.82, 0.55) }, uGlow: { value: 0 }, uStars: { value: 0 } },
-      vertexShader: "varying vec3 vD; void main() { vD = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
-      fragmentShader: `varying vec3 vD; uniform vec3 sunDir, uHor, uMid, uTop, sunCol; uniform float uGlow, uStars;
-        void main() { vec3 d = normalize(vD); float h = clamp(d.y, -0.2, 1.0);
-          vec3 hor = uHor, mid = uMid, top = uTop;
-          vec3 c = mix(hor, mid, smoothstep(0.05, 0.4, h)); c = mix(c, top, smoothstep(0.3, 0.9, h));
-          float s = max(dot(d, normalize(sunDir)), 0.0); c += sunCol * (pow(s, 6.0) * 0.28 + pow(s, 80.0) * 0.55);
-          vec2 hz = normalize(d.xz + 1e-4), sz = normalize(sunDir.xz + 1e-4); c += sunCol * uGlow * (0.25 + 0.75 * pow(max(dot(hz, sz), 0.0), 3.0)) * (1.0 - smoothstep(0.0, 0.33, max(d.y, 0.0))) * 0.42;
-          if (uStars > 0.0 && d.y > 0.0) { float st = step(0.9984, fract(sin(dot(floor(d * 260.0), vec3(12.9898, 78.233, 37.719))) * 43758.5453)); c += vec3(0.9, 0.95, 1.0) * st * uStars * smoothstep(0.08, 0.5, d.y); }
-          c = mix(c, vec3(0.62, 0.66, 0.60), smoothstep(0.0, -0.2, d.y)); gl_FragColor = vec4(c, 1.0); }` });
-    const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = -10; scene.add(mesh); owned.geo.push(g); owned.mat.push(m);
-    scene.fog = new THREE.Fog(new THREE.Color(0.74, 0.83, 0.90).convertSRGBToLinear(), 80, 300); mesh.userData.U = m.uniforms;
-    return mesh;
+    const mesh = LIGHT.dome(800); owned.geo.push(mesh.geometry); owned.mat.push(mesh.material); scene.add(mesh);
+    scene.fog = new THREE.Fog(0xbcd0e0, 80, 620); return mesh;
   }
 
   // ---------------------------------------------------------------- instanced plants with a near/far switch
@@ -138,7 +137,9 @@ const FARMGROUND = (() => {
     const built = FARMBUILD.build(scene, o);
     // ---- plants
     const uT = { value: 0 }, leaf = W.M.leaf; leaf.onBeforeCompile = sh => { sh.uniforms.uTime = uT; sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nuniform float uTime;").replace("#include <begin_vertex>", `#include <begin_vertex>
-        float ph = instanceMatrix[3].x * 0.05 + instanceMatrix[3].z * 0.07; float sw = max(0.0, transformed.y - 2.5) * 0.010; transformed.x += sin(uTime * 1.2 + ph) * sw; transformed.z += sin(uTime * 0.85 + ph * 1.7) * sw * 0.6;`); }; leaf.customProgramCacheKey = () => "fffarmleaf";
+        #if defined( USE_FOG ) && defined( USE_INSTANCING )
+        transformed += (ffSway(instanceMatrix[3].xyz, max(0.0, transformed.y - 0.15) * 0.030, 0.012) * mat3(instanceMatrix)) / dot(instanceMatrix[1].xyz, instanceMatrix[1].xyz);
+        #endif`); }; leaf.customProgramCacheKey = () => "fffarmleaf";
     const rnd = W.rng(4242), trees = { gum: [], cypress: [], fig: [], palm: [] }, T = (sp, x, z, s) => trees[sp].push({ x, z, s: s || 1 });
     T("fig", -12, 3, 1.15); T("palm", -62, 9, 0.9); T("palm", -38.5, -12.5, 0.8); T("palm", -63, -12, 0.85);
     for (let x = 100; x >= 56; x -= 9.5) { T("gum", x + rnd() * 3, -2.6 - rnd() * 1.2, 1.0 + rnd() * 0.3); T("gum", x + 4 + rnd() * 3, 10.8 + rnd() * 1.2, 1.0 + rnd() * 0.3); }
@@ -150,9 +151,11 @@ const FARMGROUND = (() => {
     for (let x = -108; x <= 108; x += 11) { if (Math.abs(x) < 8) continue; T("gum", x + rnd() * 5, -88 - rnd() * 8, 1.1 + rnd() * 0.5); T("gum", x + rnd() * 5, 88 + rnd() * 8, 1.1 + rnd() * 0.5); }
     for (let z = -80; z <= 80; z += 11) { T("gum", -118 - rnd() * 8, z + rnd() * 5, 1.1 + rnd() * 0.5); if (Math.abs(z - 4) > 8) T("gum", 118 + rnd() * 8, z + rnd() * 5, 1.1 + rnd() * 0.5); }
     for (let i = 0, n = 0; i < 700 && n < 120; i++) { const x = (rnd() - 0.5) * 520, z = (rnd() - 0.5) * 460; if (Math.abs(x) < 122 && Math.abs(z) < 92 && (rnd() < 0.82 || blocked(x, z, 6))) continue; if (Math.abs(x) >= 122 || Math.abs(z) >= 92 || !blocked(x, z, 6)) { T(rnd() < 0.9 ? "gum" : "cypress", x, z, 1.1 + rnd() * 0.9); n++; } }
-    const veg = [], addSway = m => { const prev = m.onBeforeCompile; m.onBeforeCompile = sh => { sh.uniforms.uTime = uT; sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nuniform float uTime;").replace("#include <begin_vertex>", `#include <begin_vertex>
-        float ph = instanceMatrix[3].x * 0.05 + instanceMatrix[3].z * 0.07; float sw = max(0.0, transformed.y - 2.5) * 0.008; transformed.x += sin(uTime * 1.2 + ph) * sw; transformed.z += sin(uTime * 0.85 + ph * 1.7) * sw * 0.6;`); }; m.customProgramCacheKey = () => "fffarmsway"; };
-    const woodM = FARMTREES.woodMaterial(); addSway(woodM); const leafM = { gum: FARMTREES.leafMaterial("gum"), fig: FARMTREES.leafMaterial("fig") }; leafM.cypress = leafM.fig; addSway(leafM.gum); addSway(leafM.fig);
+    const veg = [], addSway = (m, wood) => { const prev = m.onBeforeCompile; m.onBeforeCompile = sh => { sh.uniforms.uTime = uT; sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nuniform float uTime;").replace("#include <begin_vertex>", `#include <begin_vertex>
+        #if defined( USE_FOG ) && defined( USE_INSTANCING )
+        transformed += (ffSway(instanceMatrix[3].xyz, max(0.0, transformed.y - 1.5) * 0.016, ${wood ? "0.0" : "0.030"}) * mat3(instanceMatrix)) / dot(instanceMatrix[1].xyz, instanceMatrix[1].xyz);
+        #endif`); }; m.customProgramCacheKey = () => "fffarmsway" + (wood ? "w" : ""); };
+    const woodM = FARMTREES.woodMaterial(); addSway(woodM, true); const leafM = { gum: FARMTREES.leafMaterial("gum"), fig: FARMTREES.leafMaterial("fig") }; leafM.cypress = leafM.fig; addSway(leafM.gum); addSway(leafM.fig);
     const tag = c => Object.assign(c, { far: 430, near: 46 });
     for (const [sp, nv] of [["gum", 2], ["fig", 1], ["cypress", 1]]) for (let v = 0; v < nv; v++) {
       const list = trees[sp].filter((t, i) => (nv === 1 || (Math.round(t.x * 7 + t.z * 3) & 1) === v)); if (!list.length) continue;
@@ -170,9 +173,12 @@ const FARMGROUND = (() => {
     owned.geo.push(...Object.values(sg));
     // boulders and a few fallen logs
     const rg = rockGeo(), rocks = []; for (let i = 0; i < 46; i++) { const x = (rnd() - 0.5) * 230, z = (rnd() - 0.5) * 170; if (blocked(x, z, 1)) continue; rocks.push({ x, z, s: 0.5 + rnd() * 1.1, sy: 0.8 + rnd() * 0.5 }); }
-    owned.geo.push(rg); veg.push(...scatter(scene, rocks, rg, null, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), { cell: 180, pad: 2, sink: 0.15, receive: true }).map(c => { owned.mat.push(c.hi.material); return Object.assign(c, { far: 180, near: 1e9 }); }));
+    owned.geo.push(rg); veg.push(...scatter(scene, rocks, rg, null, FFR.kind(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), "concrete"), { cell: 180, pad: 2, sink: 0.15, receive: true }).map(c => { owned.mat.push(c.hi.material); return Object.assign(c, { far: 180, near: 1e9 }); }));
     // grass tufts: along fences and paddock edges, round buildings, scattered over the lawns
-    const tg = tuftGeo(); owned.geo.push(tg); const tm = W.M.tuft; tm.vertexColors = true; tm.needsUpdate = true; const tufts = [];
+    const tg = tuftGeo(); owned.geo.push(tg); const tm = W.M.tuft; tm.vertexColors = true; tm.needsUpdate = true; tm.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace("#include <begin_vertex>", `#include <begin_vertex>
+        #if defined( USE_FOG ) && defined( USE_INSTANCING )
+        transformed += (ffSway(instanceMatrix[3].xyz, max(0.0, transformed.y) * 0.42, 0.020) * mat3(instanceMatrix)) / dot(instanceMatrix[1].xyz, instanceMatrix[1].xyz);
+        #endif`); }; tm.customProgramCacheKey = () => "fffarmtuft"; const tufts = [];
     const along = (xa, za, xb, zb, n, off) => { const len = Math.hypot(xb - xa, zb - za), ux = (xb - xa) / len, uz = (zb - za) / len; for (let i = 0; i < n; i++) { const t = rnd() * len, side = (rnd() < 0.5 ? -1 : 1) * (0.25 + rnd() * off); tufts.push({ x: xa + ux * t - uz * side, z: za + uz * t + ux * side, s: 0.8 + rnd() * 1.1 }); } };
     for (const p of L.paddocks) { along(p.x0, p.z0, p.x1, p.z0, 90, 1.1); along(p.x1, p.z0, p.x1, p.z1, 70, 1.1); along(p.x1, p.z1, p.x0, p.z1, 90, 1.1); along(p.x0, p.z1, p.x0, p.z0, 70, 1.1); for (let i = 0; i < 160; i++) tufts.push({ x: p.x0 + 1 + rnd() * (p.x1 - p.x0 - 2), z: p.z0 + 1 + rnd() * (p.z1 - p.z0 - 2), s: 0.7 + rnd() * 1.0 }); }
     along(-65, -14, -37, -14, 30, 1.2); along(-65, 10, -37, 10, 30, 1.2); along(-65, -14, -65, 10, 24, 1.2); along(-14.6, -27.6, 14.6, -27.6, 50, 1.2); along(-14.6, -27.6, -14.6, -22, 12, 1.0); along(14.6, -27.6, 14.6, -22, 12, 1.0);
@@ -182,7 +188,7 @@ const FARMGROUND = (() => {
     for (const t of tufts) { const ln = 0.4 + 0.6 * hash(Math.round(t.x * 3), Math.round(t.z * 3), 21); t.tint = new THREE.Color().setRGB(0.52 + 0.4 * ln, 0.56 + 0.3 * ln, 0.34 + 0.16 * ln).convertSRGBToLinear(); t.s *= 0.72; }
     veg.push(...scatter(scene, tufts, tg, null, tm, { cell: 90, pad: 4, sink: 0.04, shadow: false, receive: false }).map(c => Object.assign(c, { far: 75, near: 1e9, shadowOk: false })));
     return {
-      skyU: skyMesh.userData.U, structures: built, heightAt, colliders: built.colliders, segs: built.segs, points: built.points, stalls: built.stalls, sunDir, ms: performance.now() - t0,
+      structures: built, heightAt, colliders: built.colliders, segs: built.segs, points: built.points, stalls: built.stalls, sunDir, ms: performance.now() - t0,
       // per frame: sway clock, then for every plant cell: distance (detail level + far cull), a frustum test (instanced meshes carry no bounds of their own) and, for trees, shadows only when near
       update(dt, camera) {
         uT.value += dt; const cam = camera.position; camera.updateMatrixWorld(); _pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); _fr.setFromProjectionMatrix(_pm);

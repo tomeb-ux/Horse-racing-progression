@@ -103,7 +103,7 @@ const FARM = (() => {
       if (lines[2]) { g.font = "600 32px Archivo, Inter, Arial, sans-serif"; g.fillStyle = "#c9d6c2"; g.fillText(lines[2], W / 2, H * 0.66, W - 50); }
       if (lines[3]) { g.font = "500 28px Archivo, Inter, Arial, sans-serif"; g.fillStyle = "#e8c35a"; g.fillText(lines[3], W / 2, H * 0.84, W - 50); } });
     tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(1.15, 0.575), new THREE.MeshBasicMaterial({ map: tex })); m.position.set(spot.plaque[0], spot.plaque[1], spot.plaque[2] + 0.01); fscene.add(m); plaques.push(m); return m;
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(1.15, 0.575), FFR.kind(new THREE.MeshStandardMaterial({ map: tex, roughness: 0.55 }), "plastic")); m.position.set(spot.plaque[0], spot.plaque[1], spot.plaque[2] + 0.01); fscene.add(m); plaques.push(m); return m;
   }
   function hideRider(g) { const u = g.userData; if (!u.jk) return; u.jk.mesh.visible = false; u.jk.whip.visible = false; u.jk.irons.forEach(i => i.m.visible = false); u.jk.reins.forEach(r => r.m ? r.m.visible = false : r.visible = false); (u.tack || []).forEach(x => x.visible = false); }
   function mkHorse(def) { const g = buildHorse(def, 0); hideRider(g); g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } }); return g; }
@@ -206,7 +206,7 @@ const FARM = (() => {
   const ctx = {                                                      // what farm-ui.js and farm-trip.js are given
     get panelEl() { return panelEl; }, get hud() { return hud; }, get scene() { return fscene; }, get world() { return world; }, get cam() { return fcam; }, get fig() { return fig; }, get P() { return P; }, get CAM() { return CAM; },
     get horses() { return horses; }, get sunLight() { return sunLight; }, sunFollow: (x, z) => sunFollow(x, z), departGate: go => departGate(go), mkHorse, fade: a => { if (fadeEl) fadeEl.style.opacity = a; },
-    appearance: () => appearance(), lightState: () => ({ sun: sunLight, hemi, dir: world.sunDir, sky: world.skyU, fog: fscene.fog, env: fscene.environment, rain: farmP ? farmP.rain : 0 }), closePanel: () => closePanel(), refreshBoard: () => refreshBoard(), refreshFigure: () => refreshFigure(), setPrompt: txt => { prompt.hidden = !txt; prompt.textContent = txt || ""; }, skipHint: on => { skipEl.hidden = !on; },
+    appearance: () => appearance(), lightState: () => ({ p: farmP, rain: farmP ? farmP.rain : 0 }), closePanel: () => closePanel(), refreshBoard: () => refreshBoard(), refreshFigure: () => refreshFigure(), setPrompt: txt => { prompt.hidden = !txt; prompt.textContent = txt || ""; }, skipHint: on => { skipEl.hidden = !on; },
     endTrip: () => { trip = null; if (hud) hud.querySelector("#farmInfo").style.visibility = ""; }, setPlace: v => { place = v; }, objective: () => objective(), heightAt: (x, z) => world.heightAt(x, z),
     keys: fk, resolve: (q, r, o) => resolve(q, r, o), toast: (m, k, d) => { try { toast(m, k, d); } catch (e) {} }, setBusy: v => { busy = !!v; if (v) { for (const k in fk) if (!(FARMDRIVE.on)) fk[k] = false; prompt.hidden = true; near = null; } }, faceCam: yaw => { CAM.yaw = yaw; camReady = false; },
     cineCam: { set(pos, look, fov, k) { CINE.tp.set(pos[0], pos[1], pos[2]); CINE.tl.set(look[0], look[1], look[2]); CINE.fov = fov || 56; CINE.k = k || 6; CINE.on = true; if (!CINE.init) { CINE.init = true; CINE.cp.copy(fcam.position); const d = new THREE.Vector3(); fcam.getWorldDirection(d); CINE.cl.copy(fcam.position).addScaledVector(d, 10); } }, clear() { CINE.on = false; CINE.init = false; camReady = false; } },
@@ -388,31 +388,19 @@ const FARM = (() => {
     } catch (e) { return null; }
   }
   function applyAtmosphere(force) {
-    if (!world || !world.skyU || typeof ATMO === "undefined") return;
+    if (!world || typeof ATMO === "undefined") return;
     REF = REF || ATMO.params("mid_morning", "clear"); const p = farmAtmo() || REF; if (!force && farmP && !p.live && farmP.tod === p.tod && farmP.wx === p.wx) return; farmP = p;
-    const r3 = (base, a, b) => base.map((v, i) => Math.max(0, Math.min(1.6, v * (a[i] / Math.max(0.001, b[i]))))), U = world.skyU;
-    U.uHor.value.fromArray(r3(FARM_BASE.hor, p.sky.hor, REF.sky.hor)); U.uMid.value.fromArray(r3(FARM_BASE.mid, p.sky.mid, REF.sky.mid)); U.uTop.value.fromArray(r3(FARM_BASE.top, p.sky.zen, REF.sky.zen));
-    U.sunCol.value.fromArray(p.tod === "evening" ? [0.05, 0.06, 0.1] : p.sunColor); U.uGlow.value = p.glow; U.uStars.value = p.tod === "evening" ? 1 : p.tod === "dusk" ? 0.35 * (1 - p.cloud) : 0;
-    const dl = -45.5 * Math.PI / 180, c = Math.cos(dl), s = Math.sin(dl), d = p.lightDir; world.sunDir.set(d[0] * c + d[2] * s, d[1], -d[0] * s + d[2] * c).normalize();
-    const ri = Math.max(0.05, REF.sunI); sunLight.color.setRGB(p.sunLight[0], p.sunLight[1], p.sunLight[2]); sunLight.intensity = 1.75 * p.lightI / ri;
-    hemi.color.setHex(p.hemiSky); hemi.groundColor.setHex(p.hemiGround); hemi.intensity = 0.34 * p.hemiI / REF.hemiI;
-    fscene.fog.color.setRGB(0.74 * p.fogColor[0] / REF.fogColor[0], 0.83 * p.fogColor[1] / REF.fogColor[1], 0.90 * p.fogColor[2] / REF.fogColor[2]).convertSRGBToLinear(); fscene.fog.near = FARM_BASE.fogNear * p.fogMul; fscene.fog.far = FARM_BASE.fogFar * p.fogMul;
-    renderer.toneMappingExposure = FARM_BASE.expo * p.expo / REF.expo;
-    try { fscene.environment = GFX.envFor(p); } catch (e) {}
+    lightState = LIGHT.apply(fscene, p, { sun: sunLight, hemi, rooms: FARMBUILD.ROOMS, indoors: cam => FARMBUILD.indoors(cam.position) }); hemi.visible = false; world.sunDir.fromArray(lightState.ldir);
     try { WEATHERFX.farmPuddles(fscene, world.heightAt, (p.wet || 0) > 0.3 || p.rain > 0.01); } catch (e) {}                          // Phase 22: puddles after rain
     if (!farmRain && p.rain > 0.01) { farmRain = GFX.createRain(); fscene.add(farmRain); } if (farmRain) farmRain.userData.set(p.rain);
     updateWx();
-    if (sunLight && world) sunFollow(P.x, P.z);
   }
+  let lightState = null;
   function updateWx() {
     if (!wxEl || !farmP) return; const clk = typeof FARMACTORS !== "undefined" && farmP.live ? CORE.fmtClock(FARMACTORS.hour()) + " · " : "";
     wxEl.textContent = clk + (farmP.live ? "" : (CORE.TOD_LABEL[farmP.tod] || "") + " · ") + (CORE.WX_LABEL[farmP.wx] || "");
   }
-  function sunFollow(cx, cz) {
-    const d = world.sunDir, tx = Math.round(cx / 0.04) * 0.04, tz = Math.round(cz / 0.04) * 0.04;
-    sunLight.target.position.set(tx, 0, tz); sunLight.position.set(tx + d.x * 120, Math.max(d.y, 0.14) * 120, tz + d.z * 120);
-    const want = renderer.shadowMap.enabled && settings.shadows !== false; if (want !== shadowOn) { shadowOn = want; sunLight.castShadow = want; fscene.traverse(o => { if (o.material) [].concat(o.material).forEach(m => m.needsUpdate = true); }); }
-  }
+  function sunFollow() {}                                                     // the sun's shadow map follows the camera by itself now (render-post.js)
   const PRESETS = {
     courtyard: { pos: [6, 1.85, -1.5], look: [-1, 1.9, -22], fov: 62 }, stalls: { pos: [-3.5, 1.65, -15.5], look: [0, 1.35, -23.5], fov: 62 }, stalls2: { pos: [5, 1.7, -17.2], look: [3, 1.4, -24], fov: 55 }, verandah: { pos: [-2, 1.6, -20.2], look: [3, 1.3, -23.8], fov: 62 },
     farmhouse: { pos: [-24, 2.3, 12], look: [-47, 3.0, -1], fov: 55 }, house2: { pos: [-33, 1.8, -8], look: [-47, 2.2, 0], fov: 60 }, paddock: { pos: [47, 2.0, -15], look: [72, 1.0, -40], fov: 58 }, paddock2: { pos: [-10, 2.2, -36], look: [4, 1.0, -58], fov: 58 },

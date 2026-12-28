@@ -5,8 +5,8 @@
 const LANDSCAPE = (() => {
   const TAU2 = Math.PI * 2, clampL = (v, a, b) => v < a ? a : v > b ? b : v;
   const PLANS = new WeakMap(), live = [];                                  // live: { G, tick } for the venue on show
-  const lam = (hex, o) => new THREE.MeshLambertMaterial(Object.assign({ color: hex }, o || {}));
-  const vc = (o) => new THREE.MeshLambertMaterial(Object.assign({ vertexColors: true }, o || {}));
+  const lam = (hex, o) => FFR.kind(new THREE.MeshLambertMaterial(Object.assign({ color: hex }, o || {})), "none", { sat: 0.72 });
+  const vc = (o) => FFR.kind(new THREE.MeshLambertMaterial(Object.assign({ vertexColors: true }, o || {})), "none", { sat: 0.72 });
   const detail = () => typeof SCN === "undefined" ? 2 : SCN;
 
   // ---- the plan of a course: which ground is taken, and where the road runs

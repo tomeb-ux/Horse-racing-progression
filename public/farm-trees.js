@@ -97,9 +97,9 @@ const FARMTREES = (() => {
   function leafMaterial(species) {
     if (tex[species]) return tex[species].mat;
     const map = leafTexture(species), mat = new THREE.MeshStandardMaterial({ map, alphaTest: species === "gum" ? 0.42 : 0.5, vertexColors: true, roughness: 0.78, metalness: 0, side: THREE.FrontSide });
-    tex[species] = { map, mat }; return mat;
+    FFR.kind(mat, "leaf", { sat: 0.84 }); tex[species] = { map, mat }; return mat;
   }
-  function woodMaterial() { return tex.wood ? tex.wood.mat : (tex.wood = { mat: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0 }) }).mat; }
+  function woodMaterial() { return tex.wood ? tex.wood.mat : (tex.wood = { mat: FFR.kind(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0 }), "none", { sat: 0.85 }) }).mat; }
   function dispose() { for (const k of Object.keys(cache)) { cache[k].wood.dispose(); cache[k].leaf.dispose(); delete cache[k]; } for (const k of Object.keys(tex)) { if (tex[k].map) tex[k].map.dispose(); tex[k].mat.dispose(); delete tex[k]; } }
   return { get, leafMaterial, woodMaterial, dispose };
 })();

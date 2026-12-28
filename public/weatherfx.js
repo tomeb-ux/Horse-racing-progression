@@ -22,11 +22,11 @@ const WEATHERFX = (() => {
     dropSpray(); dropCloud(); race0 = race; clock = 0; if (!race || typeof world === "undefined") return; const a = atmo(), wet = wetOf(a);
     if (wet > 0.3) {
       const n = Math.min(MAXH, race.horses.length) * K, geo = new THREE.BufferGeometry(); const pos = new Float32Array(n * 3).fill(-500); geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-      spray = new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xdfeaf2, size: 0.26, transparent: true, opacity: 0.6, depthWrite: false, sizeAttenuation: true })); spray.frustumCulled = false; spray.name = "wetSpray"; world.add(spray);
+      spray = new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xdfeaf2, size: 0.30, transparent: true, opacity: 0.55, depthWrite: false, sizeAttenuation: true })); spray.material.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace("#include <map_particle_fragment>", "{ vec2 q = gl_PointCoord - 0.5; float r = dot(q, q) * 4.0; if (r > 1.0) discard; diffuseColor.a *= (1.0 - r) * (0.6 + 0.4 * fract(sin(dot(gl_FragCoord.xy, vec2(12.9, 78.2))) * 43758.5)); }"); }; spray.onBeforeRender = () => { const st = LIGHT.cur; if (st) spray.material.color.setRGB(st.skyAvg[0] * 0.8, st.skyAvg[1] * 0.74, st.skyAvg[2] * 0.62); }; spray.frustumCulled = false; spray.name = "wetSpray"; world.add(spray);
       sprayData = { n, life: new Float32Array(n), vx: new Float32Array(n), vy: new Float32Array(n), vz: new Float32Array(n), next: new Int32Array(MAXH) };
     }
     const wx = a && a.wx, k = wet > 0.2 || isNight(a) ? 0 : wx === "partly_cloudy" ? 0.26 : wx === "clear" ? 0.1 : 0;
-    if (k > 0) {
+    if (k > 0 && FFR.S.get("clouds") < 1) {                                  // (with layered clouds the shadows come from the clouds themselves and fall on everything: render-core.js)
       const mat = new THREE.MeshBasicMaterial({ map: cloudTexture(), transparent: true, opacity: k, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
       cloud = new THREE.Mesh(new THREE.PlaneGeometry(1500, 1500), mat); cloud.rotation.x = -Math.PI / 2; cloud.frustumCulled = false; cloud.renderOrder = 2; cloud.name = "cloudShadows"; world.add(cloud);
     }
@@ -57,7 +57,7 @@ const WEATHERFX = (() => {
       for (let i = 0; i < N; i++) { const yard = i < 11, x = yard ? -16 + r() * 32 : 96 + r() * 12, z = yard ? -17 + r() * 24 : 0 + r() * 8, sc = 0.7 + r() * 1.5; d.position.set(x, heightAt(x, z) + 0.035, z); d.rotation.set(0, r() * 6.28, 0); d.scale.set(sc * (1 + r() * 0.8), 1, sc); d.updateMatrix(); pud.setMatrixAt(i, d.matrix); }
       pud.instanceMatrix.needsUpdate = true; pud.frustumCulled = false; pud.receiveShadow = false; pud.name = "puddles"; scene.add(pud);
     }
-    pud.visible = !!on;
+    pud.visible = false; pud.userData.wanted = !!on;                            // the ground's own shader now fills the real hollows with water (gfx.js / farm-ground.js); these stay only as the marker of a wet yard
   }
   function farmDispose() { if (pud) { try { pud.parent && pud.parent.remove(pud); pud.geometry.dispose(); pud.material.dispose(); pud.dispose && pud.dispose(); } catch (e) {} pud = null; } pudScene = null; }
   function dispose() { dropSpray(); dropCloud(); farmDispose(); if (cloudTex) { cloudTex.dispose(); cloudTex = null; } race0 = null; }

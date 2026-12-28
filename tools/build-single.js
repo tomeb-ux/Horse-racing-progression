@@ -9,6 +9,7 @@ const swap = (from, to) => { if (!html.includes(from)) throw new Error('build-si
 swap(`<script>window.THREE || document.write('<script src="vendor/three.min.js"><\\/script>');</script>`, '<script>window.FF_STANDALONE = true;</script>');
 // three.js r128 itself, embedded so the file opens without an internet connection (the same version index.html loads from the CDN)
 swap('<script crossorigin="anonymous" src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>', inline('vendor/three.min.js'));
+swap('<script src="render-core.js"></script>', inline('render-core.js'));
 swap('<script src="sim.js"></script>', inline('sim.js'));
 swap('<script src="season.js"></script>', inline('season.js'));
 swap('<script src="calls.js"></script>', inline('calls.js'));
@@ -20,6 +21,7 @@ swap('<script src="voice.js"></script>', inline('voice.js'));
   for (const c of man.clips) data[c.file] = fs.readFileSync(path.join(dir, c.file)).toString('base64');
   swap('<script src="eleven.js"></script>', '<script>window.__FF_COMM_LIB = ' + JSON.stringify({ manifest: man, data }) + ';</script>\n' + inline('eleven.js')); }
 swap('<script src="atmosphere.js"></script>', inline('atmosphere.js'));
+for (const f of ['render-sky', 'render-post']) swap('<script src="' + f + '.js"></script>', inline(f + '.js'));
 swap('<script src="gfx.js"></script>', inline('gfx.js'));
 swap('<script src="mp.js"></script>', inline('mp.js'));
 swap('<script src="landscape.js"></script>', inline('landscape.js'));

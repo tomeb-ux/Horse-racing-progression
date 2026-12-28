@@ -115,7 +115,7 @@ const FARMPEOPLE = (() => {
     const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
     const bones = BDEF.map(d => { const b = new THREE.Bone(); b.name = d[0]; b.position.set(d[2], d[3], d[4]); return b; }); BDEF.forEach((d, i) => { if (d[1] >= 0) bones[d[1]].add(bones[i]); }); body.add(bones[0]); body.updateMatrixWorld(true);
     const skeleton = new THREE.Skeleton(bones), B = n => bones[BI[n]];
-    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, metalness: 0, skinning: true });
+    const mat = FFR.kind(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, metalness: 0, skinning: true }), "cloth");
     const parts = { pelvis: B("hips"), torsoG: B("spine"), chest: B("chest"), neckG: B("neck"), headG: B("head"),
       legL: { hip: B("thighL"), knee: B("shinL"), ankle: B("footL"), toe: B("toeL") }, legR: { hip: B("thighR"), knee: B("shinR"), ankle: B("footR"), toe: B("toeR") },
       armL: { sh: B("uarmL"), el: B("farmL"), hand: B("handL"), fing: B("fingL"), clav: B("clavL") }, armR: { sh: B("uarmR"), el: B("farmR"), hand: B("handR"), fing: B("fingR"), clav: B("clavR") } };
@@ -130,7 +130,7 @@ const FARMPEOPLE = (() => {
     bucket.position.set(0.0, -0.16, 0.18); bucket.visible = false; parts.armR.hand.add(bucket); o.props.bucket = bucket;
     apply(o, A); return o;
   }
-  function plainMat(o) { if (!o.pmat) { o.pmat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, metalness: 0 }); o.mats.push(o.pmat); } return o.pmat; }
+  function plainMat(o) { if (!o.pmat) { o.pmat = FFR.kind(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, metalness: 0 }), "cloth"); o.mats.push(o.pmat); } return o.pmat; }
   function geoOf(b) { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(b.P, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(b.N, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(b.C, 3)); g.setIndex(b.I); return g; }
 
   // ---------------------------------------------------------------- dressing: rebuild the one skinned mesh from the appearance and outfit

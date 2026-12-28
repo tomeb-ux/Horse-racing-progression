@@ -16,10 +16,12 @@
    ===================================================================== */
 const GFX = (() => {
   const QUALITY = {
-    // Medium is the MAXIMUM quality (the former High preset was removed: it cost far more on laptops for little visible gain). AUTO's ceiling is exactly Medium, so no AUTO level can ask for more.
-    auto:   { pr: 1.5, shadow: 2048, crowd: 0.6,  trees: 0.7,  grassDetail: 1, label: "Auto" },   // = Medium; AUTO only ever trims runtime cost below it
+    // Auto = Medium and only ever trims below it. What each preset means for light, shadows, materials and passes lives in FFR.S (render-core.js); here: resolution cap, shadow map, how many spectators and trees.
+    auto:   { pr: 1.5, shadow: 2048, crowd: 0.6,  trees: 0.7,  grassDetail: 1, label: "Auto" },
     medium: { pr: 1.5, shadow: 2048, crowd: 0.6,  trees: 0.7,  grassDetail: 1, label: "Medium" },
-    low:    { pr: 1,   shadow: 0,    crowd: 0.32, trees: 0.45, grassDetail: 0, label: "Low" },
+    low:    { pr: 1,   shadow: 1024, crowd: 0.32, trees: 0.45, grassDetail: 0, label: "Low" },
+    high:   { pr: 1.5, shadow: 2048, crowd: 0.75, trees: 0.85, grassDetail: 1, label: "High" },
+    ultra:  { pr: 2,   shadow: 4096, crowd: 0.9,  trees: 1,    grassDetail: 1, label: "Ultra" },
   };
   const q = () => QUALITY[settings.quality] || QUALITY.auto;
   const uTime = { value: 0 };
@@ -51,19 +53,15 @@ const GFX = (() => {
   let horseBias = 1;
   function runtimeParams() {
     const Q = q(), st = settings.quality === "auto" || !QUALITY[settings.quality] ? AUTO_STEPS[AUTO.lab === "off" ? 0 : AUTO.level] : {};   // lab "off" (PERFLAB, hidden): fixed at the top level (Medium); the stored level is neither used nor changed
-    return { pr: Math.min(Q.pr, st.pr || 9), shadow: Q.shadow ? Math.min(Q.shadow, st.shadow || 1e9) : 0, crowd: st.crowd || 1, trees: st.trees || 1, rails: st.rails || 1, horses: st.horses || 1 };
+    return { pr: Math.min(FFR.S.get("res"), st.pr || 9), shadow: Q.shadow ? Math.min(Q.shadow, st.shadow || 1e9) : 0, crowd: st.crowd || 1, trees: st.trees || 1, rails: st.rails || 1, horses: st.horses || 1 };
   }
   function applyQuality() {
     const R = runtimeParams();
     if (typeof PERFLAB !== "undefined") PERFLAB.ev("applyQuality", "AUTO level " + AUTO.level + " · render ×" + R.pr + " · shadow " + R.shadow);   // diagnostics only (rare event)
     renderer.setPixelRatio(Math.min(devicePixelRatio || 1, R.pr));
-    const want = R.shadow > 0 && settings.shadows, was = renderer.shadowMap.enabled;
-    renderer.shadowMap.enabled = want; sun.castShadow = want;
-    if (R.shadow && sun.shadow.mapSize.x !== R.shadow) { sun.shadow.mapSize.set(R.shadow, R.shadow); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
-    // a wider shadow frustum at higher resolution keeps a whole bunched field (and the rails) shadowed; the depth range is
-    // only what matters around the action (the sun sits ~263 m from the focus), not a 650 m corridor of distant scenery
-    const ext = R.shadow >= 4096 ? 85 : R.shadow >= 2048 ? 70 : 55, sc = sun.shadow.camera;
-    sc.left = -ext; sc.right = ext; sc.top = ext; sc.bottom = -ext; sc.near = 150; sc.far = 380; sc.updateProjectionMatrix();
+    const want = settings.shadows && FFR.S.get("shadow") > 0, was = renderer.shadowMap.enabled;
+    renderer.shadowMap.enabled = want; sun.castShadow = want;                                  // map sizes, ranges and the far cascade: POST (render-post.js)
+    FFR.apply();
     kindBias.crowd = R.crowd; kindBias.trees = kindBias.shrubs = R.trees; kindBias["rail-posts"] = R.rails; horseBias = R.horses;
     resize();
     if (was !== want) scene.traverse(o => { if (o.material) [].concat(o.material).forEach(m => m.needsUpdate = true); });
@@ -118,79 +116,36 @@ const GFX = (() => {
 
   /* ---------- sky + environment ---------- */
   const SUN_DIR = new THREE.Vector3(180, 260, 120).normalize();
-  const SKY_FRAG = `
-    uniform vec3 sunDir, uZen, uMid, uHor, sunCol; uniform float uEnv, uGlow, uStars; varying vec3 vW;
-    void main() {
-      vec3 d = normalize(vW); float y = d.y;
-      vec3 zen = uZen, mid = uMid, hor = uHor;
-      vec3 c = mix(hor, mid, smoothstep(0.0, 0.22, y)); c = mix(c, zen, smoothstep(0.18, 0.95, y));
-      float sd = max(dot(d, sunDir), 0.0);
-      c += sunCol * (pow(sd, 6.0) * 0.18 * (1.0 - 0.5 * uGlow) + pow(sd, 48.0) * 0.45);
-      // a warm band along the horizon on the sun's side at the ends of the day
-      vec2 hz = normalize(d.xz + 1e-4), sz = normalize(sunDir.xz + 1e-4); float side = max(dot(hz, sz), 0.0);
-      c += sunCol * uGlow * (0.25 + 0.75 * pow(side, 3.0)) * (1.0 - smoothstep(0.0, 0.33, y)) * 0.42;
-      if (uStars > 0.0) { float st = step(0.9984, fract(sin(dot(floor(d * 260.0), vec3(12.9898, 78.233, 37.719))) * 43758.5453)); c += vec3(0.9, 0.95, 1.0) * st * uStars * smoothstep(0.08, 0.5, y); }
-      // drifting cloud: two samples of one tiling texture projected on a high plane; thin fair-weather cloud when clear, a broken deck under grey skies
-      if (uEnv < 0.5 && y > 0.015) { vec2 q = d.xz / (y + 0.16); float n = texture2D(uCloudTex, q * 0.055 + uDrift).r * 0.62 + texture2D(uCloudTex, q * 0.19 - uDrift * 1.7).r * 0.38;
-        float lo = mix(0.525, 0.30, uCloud), a = smoothstep(lo, lo + mix(0.17, 0.34, uCloud), n) * smoothstep(0.015, 0.16, y) * mix(0.62, 0.8, uCloud);
-        float thick = smoothstep(lo + 0.05, lo + 0.34, n); vec3 lit = mix(hor * 1.06 + sunCol * (0.10 + 0.35 * pow(sd, 8.0)), vec3(dot(hor, vec3(0.333))) * 0.98, uCloud * 0.8);
-        c = mix(c, lit * (1.0 - thick * mix(0.10, 0.30, uCloud)), a); }
-      if (y < 0.0) c = mix(hor * 0.92, uEnv > 0.5 ? vec3(0.17, 0.22, 0.11) * (0.25 + 0.75 * clamp(sunCol.r, 0.0, 1.0)) : hor * 0.85, smoothstep(0.0, 0.08, -y));
-      if (uEnv > 0.5) c += sunCol * 26.0 * uSunDisc * smoothstep(0.9992, 0.9998, sd);   // the sun disc: a sharp specular source
-      gl_FragColor = vec4(c, 1.0);
-      #include <tonemapping_fragment>
-      #include <encodings_fragment>
-    }`.replace("uniform float uEnv, uGlow, uStars;", "uniform float uEnv, uGlow, uStars, uSunDisc, uCloud; uniform vec2 uDrift; uniform sampler2D uCloudTex;");
-  const SKY_VERT = `varying vec3 vW; void main() { vW = position; vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_Position = p.xyww; }`;
-  let skyMesh = null, envRT = null;
-  const skyU = () => ({ sunDir: { value: SUN_DIR }, uZen: { value: new THREE.Vector3(0.105, 0.245, 0.56) }, uMid: { value: new THREE.Vector3(0.30, 0.48, 0.74) }, uHor: { value: new THREE.Vector3(0.70, 0.78, 0.84) }, sunCol: { value: new THREE.Vector3(1.0, 0.86, 0.66) }, uGlow: { value: 0 }, uStars: { value: 0 }, uSunDisc: { value: 1 }, uEnv: { value: 0 }, uCloud: { value: 0 }, uDrift: { value: new THREE.Vector2(0.13, 0.41) }, uCloudTex: { value: null } });
-  const SKYU = skyU();
-  // ---- Phase 12: time of day and weather. setAtmosphere(ATMO.params(tod, wx)) re-lights the race scene: the sky dome, the sun / ambient / fill lights and exposure, the haze, the environment map
-  // (built once per look and cached), how wet the turf is and how hard it rains. With nothing passed it is the original afternoon, so a Quick Race is unchanged.
-  const A = { p: null, env: new Map(), fogMul: 1, wet: 0, sunOff: new THREE.Vector3(120, 220, 80), rain: null, turf: [] };
-  const v3 = (u, a) => u.value.set(a[0], a[1], a[2]);
-  function envFor(p) {
-    const key = p.key; let hit = A.env.get(key);
-    if (hit) { hit.t = performance.now(); if (typeof PERFLAB !== "undefined") PERFLAB.ev("envFor", key + " (cached)"); return hit.rt.texture; }
-    if (typeof PERFLAB !== "undefined") PERFLAB.ev("envFor", key + " (BUILD: PMREM render)");
-    const pm = new THREE.PMREMGenerator(renderer), es = new THREE.Scene(), U = skyU(); U.sunDir.value = new THREE.Vector3().fromArray(p.sunDir); v3(U.uZen, p.sky.zen); v3(U.uMid, p.sky.mid); v3(U.uHor, p.sky.hor); v3(U.sunCol, p.sunColor); U.uGlow.value = p.glow; U.uEnv.value = 1; U.uSunDisc.value = p.hotSun ? 1 : 0;
-    const em = new THREE.ShaderMaterial({ uniforms: U, vertexShader: `varying vec3 vW; void main() { vW = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`, fragmentShader: SKY_FRAG, side: THREE.BackSide, depthWrite: false });
-    es.add(new THREE.Mesh(new THREE.SphereGeometry(50, 64, 32), em));
-    const tm = renderer.toneMapping; renderer.toneMapping = THREE.NoToneMapping; const rt = pm.fromScene(es, 0.0, 0.1, 100); renderer.toneMapping = tm; pm.dispose(); em.dispose(); es.children[0].geometry.dispose();
-    A.env.set(key, { rt, t: performance.now() });
-    if (A.env.size > 5) { let old = null, ok = null; for (const [k, v] of A.env) { if (k === key || v.rt.texture === scene.environment) continue; if (!old || v.t < old.t) { old = v; ok = k; } } if (old) { old.rt.dispose(); A.env.delete(ok); } }
-    return rt.texture;
-  }
+  // The sky, sun, haze and reflections all come from LIGHT (render-sky.js). This kit keeps what the race world needs from it: which look is on, the wet turf, the rain.
+  let skyMesh = null;
+  const A = { p: null, env: LIGHT.cache, fogMul: 1, wet: 0, sunOff: new THREE.Vector3(120, 220, 80), rain: null, turf: [], st: null };
+  const envFor = p => LIGHT.envFor(p);
+  // where the light should be sharpest: the leading horses when they are near, otherwise what the camera looks at
   function setAtmosphere(p) {
     p = p || ATMO.params("afternoon", "clear"); if (A.p && A.p.tod === p.tod && A.p.wx === p.wx && skyMesh) return A.p; A.p = p;
     if (typeof PERFLAB !== "undefined") PERFLAB.ev("setAtmosphere", p.tod + " / " + p.wx);
-    SUN_DIR.fromArray(p.sunDir); v3(SKYU.uZen, p.sky.zen); v3(SKYU.uMid, p.sky.mid); v3(SKYU.uHor, p.sky.hor); v3(SKYU.sunCol, p.sunColor); SKYU.uGlow.value = p.glow; SKYU.uCloud.value = p.cloud || 0; if (!SKYU.uCloudTex.value) SKYU.uCloudTex.value = turfTextures().macro; SKYU.uStars.value = p.tod === "evening" ? 1 : p.tod === "dusk" ? 0.35 * (1 - p.cloud) : 0;
-    hemi.color.setHex(p.hemiSky); hemi.groundColor.setHex(p.hemiGround); hemi.intensity = p.hemiI; sun.color.setRGB(p.sunLight[0], p.sunLight[1], p.sunLight[2]); sun.intensity = p.lightI; fill.intensity = p.fillI;
-    A.sunOff.set(p.lightDir[0], Math.max(p.lightDir[1], 0.13), p.lightDir[2]).normalize().multiplyScalar(263);
-    renderer.toneMappingExposure = p.expo;
-    scene.fog.color.setRGB(p.fogColor[0], p.fogColor[1], p.fogColor[2]).convertLinearToSRGB(); A.fogMul = p.fogMul;
-    if (skyMesh) { scene.environment = envFor(p); envRT = A.env.get(p.key).rt; }
-    setWet(p.wet); setRain(p.rain);
+    const st = A.st = LIGHT.apply(scene, p, { sun, hemi, fill }); hemi.visible = fill.visible = false;
+    SUN_DIR.fromArray(st.dir); A.sunOff.set(st.ldir[0], Math.max(st.ldir[1], 0.13), st.ldir[2]).normalize().multiplyScalar(263);
+    renderer.toneMappingExposure = st.expo; A.fogMul = 1; setWet(p.wet); setRain(p.rain);
     return p;
   }
   // the fog distances for a venue, shortened by the weather
   function fogRange(near, far) { scene.fog.near = near * A.fogMul; scene.fog.far = far * A.fogMul; }
   // wet turf: darker and glossier. Every turf material registers its dry look so it can be darkened and restored.
-  const WETU = { value: 0 };
-  function setWet(w) { A.wet = w; WETU.value = w; for (const m of A.turf) { m.color.copy(m.userData.dry).multiplyScalar(1 - 0.24 * w); m.roughness = m.userData.rough - 0.36 * w; } }
+    function setWet(w) { A.wet = w; }                  // (the shaders read the slowly changing wetness of the scene itself: LIGHT)
   // rain: one line-segment mesh of streaks round the camera, animated entirely in the vertex shader (one draw call)
   function createRain(N) {
     N = N || 3600; const g = new THREE.BufferGeometry(), base = new Float32Array(N * 6), end = new Float32Array(N * 2), r = rand(51);
     for (let i = 0; i < N; i++) { const x = (r() - 0.5) * 70, y = r() * 40, z = (r() - 0.5) * 70; for (let k = 0; k < 2; k++) { base.set([x, y, z], (i * 2 + k) * 3); end[i * 2 + k] = k; } }
     g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(N * 6), 3)); g.setAttribute("aBase", new THREE.BufferAttribute(base, 3)); g.setAttribute("aEnd", new THREE.BufferAttribute(end, 1));
-    const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, fog: false, uniforms: { uTime: { value: 0 }, uCam: { value: new THREE.Vector3() }, uAlpha: { value: 0.4 }, uSpeed: { value: 24 }, uLen: { value: 0.9 }, uWind: { value: new THREE.Vector2(3, 1.2) } },
+    const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, fog: false, uniforms: { uTime: { value: 0 }, uCam: { value: new THREE.Vector3() }, uAlpha: { value: 0.4 }, uL: { value: new THREE.Vector3(0.4, 0.42, 0.46) }, uSpeed: { value: 24 }, uLen: { value: 0.9 }, uWind: { value: new THREE.Vector2(3, 1.2) } },
       vertexShader: `attribute vec3 aBase; attribute float aEnd; uniform float uTime, uSpeed, uLen; uniform vec3 uCam; uniform vec2 uWind; varying float vA;
         void main() { float fall = mod(aBase.y - uTime * uSpeed, 40.0); vec3 p = vec3(aBase.x, uCam.y - 14.0 + fall, aBase.z); vec3 dir = normalize(vec3(uWind.x, -uSpeed, uWind.y));
           p.xz = uCam.xz + mod(p.xz - uCam.xz + 35.0, 70.0) - 35.0; p += vec3(uWind.x, 0.0, uWind.y) * (fall / uSpeed) * 0.0; p -= dir * uLen * aEnd; vA = 1.0 - 0.75 * aEnd; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); }`,
-      fragmentShader: `uniform float uAlpha; varying float vA; void main() { gl_FragColor = vec4(0.78, 0.84, 0.92, uAlpha * vA); }` });
+      fragmentShader: `uniform float uAlpha; uniform vec3 uL; varying float vA; void main() { gl_FragColor = vec4(uL, uAlpha * vA);\n#include <tonemapping_fragment>\n#include <encodings_fragment>\n }` });
     const mesh = new THREE.LineSegments(g, m); mesh.frustumCulled = false; mesh.renderOrder = 5; mesh.visible = false; mesh.userData.N = N;
-    mesh.onBeforeRender = (rd, sc, cam) => { m.uniforms.uCam.value.copy(cam.position); };
-    mesh.userData.set = (k, dt) => { mesh.visible = k > 0.01; if (!mesh.visible) return; g.setDrawRange(0, Math.floor(N * Math.min(1, 0.25 + 0.75 * k)) * 2); m.uniforms.uAlpha.value = 0.22 + 0.3 * k; m.uniforms.uLen.value = 0.7 + 0.5 * k; };
+    mesh.onBeforeRender = (rd, sc, cam) => { m.uniforms.uCam.value.copy(cam.position); const st = LIGHT.cur, w = LIGHT.wind; if (st) m.uniforms.uL.value.fromArray(st.skyAvg).multiplyScalar(1.25); m.uniforms.uWind.value.set(w.x * w.s * 5.5, w.z * w.s * 5.5); };      // streaks catch the light of the sky they fall from and lean with the wind
+    mesh.userData.set = (k, dt) => { mesh.visible = k > 0.01; if (!mesh.visible) return; g.setDrawRange(0, Math.floor(N * Math.min(1, 0.25 + 0.75 * k)) * 2); m.uniforms.uAlpha.value = (0.16 + 0.24 * k) * [0.7, 1, 1.15][FFR.S.get("parts")]; m.uniforms.uLen.value = 0.7 + 0.5 * k; };
     mesh.userData.tick = dt => { m.uniforms.uTime.value += dt; };
     return mesh;
   }
@@ -198,9 +153,7 @@ const GFX = (() => {
   function buildSky() {
     // replace the old vertex-coloured dome with a shader dome (same look family, with a sun glow) that matches the env map
     scene.children.filter(o => o.isMesh && o.geometry && o.geometry.parameters && o.geometry.parameters.radius === 2100).forEach(o => { scene.remove(o); o.geometry.dispose(); o.material.dispose(); });
-    const m = new THREE.ShaderMaterial({ uniforms: SKYU, vertexShader: SKY_VERT, fragmentShader: SKY_FRAG, side: THREE.BackSide, depthWrite: false, fog: false });
-    skyMesh = new THREE.Mesh(new THREE.SphereGeometry(2100, 48, 24), m); skyMesh.renderOrder = -10; skyMesh.frustumCulled = false;
-    skyMesh.onBeforeRender = (r, s, cam) => { skyMesh.position.copy(cam.position); const t = performance.now() / 1000; SKYU.uDrift.value.set(0.13 + t * 0.00035, 0.41 + t * 0.00016); };
+    skyMesh = LIGHT.dome(2100);
     scene.add(skyMesh);
     scene.background = null;
     // with sky light coming from the environment, the flat hemisphere fill can come down; the lights, fog, exposure and environment now come from the atmosphere (the original afternoon by default)
@@ -268,54 +221,66 @@ const GFX = (() => {
       vec3 T = q1perp * st0.x + q0perp * st1.x, B = q1perp * st0.y + q0perp * st1.y; float det = max(dot(T, T), dot(B, B));
       float scale = (det == 0.0) ? 0.0 : inversesqrt(det); return normalize(T * (mapN.x * scale) + B * (mapN.y * scale) + N * mapN.z);
     }`;
-  // kind: "track" (stripes along the course, worn running line), "lawn" (diagonal mowing checks), "ground"
+  /* The ground, in layers. All of it is worked out in world space from the shared noise (render-core.js), at several scales at once, so nothing repeats in a way the eye can catch:
+       grass      healthy couch and rye greens → drier crowns → straw, by moisture, height, slope and wear; thin places show the soil underneath
+       relief     blades close up, clumps and hollows further out (light only: the ground the horses run on is exactly what it was)
+       water      soil and thatch darken as the rain goes in, hollows and wheel ruts fill, drops ring on them
+       wind       gusts travel across the grass as moving bands of light
+     kind: "track" (stripes along the course, worn running line), "lawn" (diagonal mowing checks), "ground" */
+  const GROUND_LIB = `
+    vec4 gN(vec2 p) { return texture2D(ffN1, p); }
+    vec3 gSoil(vec2 p, float wet) { vec4 a = gN(p * 0.9), b = gN(p * 0.13 + 0.2); vec3 c = mix(vec3(0.205, 0.132, 0.080), vec3(0.150, 0.098, 0.062), b.r) * (0.72 + 0.40 * a.r + 0.22 * a.g); return c * (1.0 - 0.55 * wet); }
+    // height of the standing water: hollows found by the same erosion the soil was cut with
+    float gPool(vec2 p) { return texture2D(ffN1, p * 0.031 + 0.17).b * 0.45 + texture2D(ffN1, p * 0.012).r * 0.35 + texture2D(ffN1, p * 0.16).r * 0.20; }`;
   function turfMaterial(kind, tint) {
     const T = turfTextures();
-    const m = new THREE.MeshStandardMaterial({ color: tint || (kind === "track" ? 0xd8e6c8 : kind === "lawn" ? 0xd4e2c0 : 0xc8d4b0), roughness: 0.92, metalness: 0, map: T.turf, normalMap: T.turfN });
-    m.normalScale.set(0.68, 0.68); m.userData.dry = m.color.clone(); m.userData.rough = m.roughness; A.turf.push(m); if (A.wet) { m.color.multiplyScalar(1 - 0.24 * A.wet); m.roughness -= 0.36 * A.wet; }
-    const U = { uMacro: { value: T.macro }, uStripe: { value: kind === "track" ? 1 : 0 }, uLawn: { value: kind === "lawn" ? 1 : 0 }, uRough: { value: kind === "ground" ? 1 : 0 }, uWetT: WETU };
+    const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, metalness: 0, map: T.turf, normalMap: T.turfN }); FFR.kind(m, "own"); m.defines.FF_GRASS = 1;
+    m.normalScale.set(0.68, 0.68); A.turf.push(m); const tc = new THREE.Color(tint || 0xffffff); if (tint) { const l = (tc.r + tc.g + tc.b) / 3; tc.multiplyScalar(1 / l).lerp(new THREE.Color(1, 1, 1), 0.5); } m.userData.tint = tc;
+    const U = { uStripe: { value: kind === "track" ? 1 : 0 }, uLawn: { value: kind === "lawn" ? 1 : 0 }, uRough: { value: kind === "ground" ? 1 : 0 }, uTint: { value: tc } };
     m.onBeforeCompile = sh => {
       Object.assign(sh.uniforms, U);
-      sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vWP;").replace("#include <worldpos_vertex>", "#include <worldpos_vertex>\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz;");
-      sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vWP; uniform sampler2D uMacro; uniform float uStripe, uLawn, uRough, uWetT; float ffPud = 0.0;" + PERTURB)
+      sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vWP; varying vec3 vWN;").replace("#include <worldpos_vertex>", "#include <worldpos_vertex>\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz; vWN = mat3(modelMatrix) * objectNormal;");
+      sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\n#define FF_GROUND\nvarying vec3 vWP; varying vec3 vWN; uniform float uStripe, uLawn, uRough; uniform vec3 uTint; float ffPud = 0.0, gHard = 0.0, gWet = 0.0, gRough = 0.96; vec2 gSlope = vec2(0.0);")
+        .replace("#include <clipping_planes_pars_fragment>", "#include <clipping_planes_pars_fragment>\n" + GROUND_LIB)
         .replace("#include <map_fragment>", `
-          vec2 wuv = vWP.xz / 3.2;
-          vec4 tA = mapTexelToLinear(texture2D(map, wuv)), tB = mapTexelToLinear(texture2D(map, vWP.xz / 11.0 + vec2(0.37, 0.71)));
-          float mac = texture2D(uMacro, vWP.xz / 240.0).r, mac2 = texture2D(uMacro, vWP.xz / 61.0 + 0.5).r;
-          vec3 tcol = mix(tA.rgb, tB.rgb, 0.45) * (0.80 + 0.30 * mac + 0.12 * mac2);
-          float band = 0.0;
+          vec2 gp = vWP.xz; float gd = length(vViewPosition), gNear = 1.0 - smoothstep(5.0, 26.0, gd), gMid = 1.0 - smoothstep(45.0, 210.0, gd); vec3 gn = normalize(vWN); float gSl = 1.0 - clamp(gn.y, 0.0, 1.0);
+          vec4 n0 = gN(gp / 610.0 + 0.21), n1 = gN(gp / 173.0), n2 = gN(gp / 47.0 + 0.5), n3 = gN(gp / 9.3 + 0.3), n4 = gN(gp / 2.1);
+          vec4 bl = ffBreak(map, gp / 2.6); float blade = mapTexelToLinear(bl).g * 5.4;                                                                     // the blades themselves: light tips, dark thatch
+          float open = ffQ.x > 0.5 ? 1.0 : 0.6;
+          float dry = 0.34 * n0.r + 0.28 * n1.r + 0.22 * n2.r + 0.16 * n3.r, thin = 0.0, gLong = 0.0, band = 0.0, wear = 0.0;                                // moisture seen as dryness
+          if (uRough > 0.5) { dry = dry * 0.95 + gSl * 1.6 + 0.02 * clamp(vWP.y, 0.0, 12.0) + 0.06; gLong = smoothstep(0.35, 0.65, n2.r * 0.6 + n3.r * 0.4); thin = smoothstep(0.60, 0.86, n1.b * 0.45 + n2.b * 0.30 + n3.r * 0.30 + gSl * 1.6); }
+          else dry = dry * 0.62 - 0.04;
           #ifdef USE_UV
           if (uStripe > 0.5) {
-            band = step(0.5, fract(vUv.x * 12.0 / 16.0)) * 2.0 - 1.0;                     // mown bands across the course every 8 m
-            float lane = step(0.5, fract(vUv.y * 1.333)) * 2.0 - 1.0;                     // and the mower's passes along it
-            float rail = smoothstep(0.55, 0.0, vUv.y);                                    // the worn running line by the rail
-            // the mown bands lie away from or towards you, so they flash lighter and darker with the angle you see them from
-            float gz = clamp(1.0 - abs(normalize(vViewPosition).y), 0.0, 1.0);
-            tcol *= (1.0 + (0.085 + 0.075 * gz) * band + 0.045 * lane) * mix(1.0, 0.86, rail);
-            // worn racing line: streaky, drier and browner where the fields have run, never an even strip
-            float wn = texture2D(uMacro, vec2(vUv.x * 0.045, vUv.y * 0.9)).r, wk = smoothstep(0.62, 0.12, vUv.y) * smoothstep(0.0, 0.05, vUv.y) * smoothstep(0.34, 0.66, wn + 0.10 * mac2);
-            tcol = mix(tcol, tcol * vec3(1.20, 1.0, 0.80), clamp(rail * 0.35 + wk * 0.75, 0.0, 1.0));
-            // hoof divots: small dark nicks, thickest on the racing line and on wet ground; only drawn close up
-            float dv = length(vViewPosition);
-            if (dv < 34.0) { vec2 cq = vWP.xz * 1.9, ci = floor(cq), cf = fract(cq) - 0.5; float h1 = fract(sin(dot(mod(ci, 289.0), vec2(12.99, 78.23))) * 43758.54), h2 = fract(h1 * 57.31), h3 = fract(h1 * 131.7);
-              vec2 o = cf - (vec2(h2, h3) - 0.5) * 0.6; float sz = 0.10 + 0.10 * h3, dm = smoothstep(sz, sz * 0.45, length(o * vec2(1.0, 1.0 + 0.7 * h2))) * step(1.0 - (0.045 + 0.40 * wk + 0.16 * uWetT), h1);
-              tcol = mix(tcol, vec3(0.070, 0.062, 0.030) * (0.8 + 0.9 * tA.g), dm * 0.62 * smoothstep(34.0, 14.0, dv)); }
+            float gz = clamp(1.0 - abs(normalize(vViewPosition).y), 0.0, 1.0), wob = (n3.r - 0.5) * 0.05;
+            band = (smoothstep(0.47, 0.53, fract(vUv.x * 12.0 / 16.0 + wob)) - smoothstep(0.97, 1.0, fract(vUv.x * 12.0 / 16.0 + wob)) - smoothstep(0.0, 0.03, 0.03 - fract(vUv.x * 12.0 / 16.0 + wob))) * 2.0 - 1.0;            // mown bands across the course every 8 m, never ruled dead straight
+            float lane = step(0.5, fract(vUv.y * 1.333 + wob)) * 2.0 - 1.0, rail = smoothstep(0.60, 0.0, vUv.y);
+            band = band * (0.060 + 0.075 * gz) + lane * 0.022;
+            // the running line: compacted, thinner and yellower where the fields have been, in streaks along the course
+            float wn = gN(vec2(vUv.x * 0.055, vUv.y * 0.9)).r, ws = gN(vec2(vUv.x * 0.42, vUv.y * 5.0)).r; wear = smoothstep(0.66, 0.10, vUv.y) * smoothstep(0.0, 0.05, vUv.y) * smoothstep(0.30, 0.72, wn * 0.6 + ws * 0.45); dry += 0.05 * rail + 0.15 * wear; thin = max(thin, 0.55 * wear * smoothstep(0.45, 0.8, n4.r * 0.5 + ws * 0.5));
+            if (gd < 34.0) { vec2 cq = gp * 1.9, ci = floor(cq), cf = fract(cq) - 0.5; float h1 = fract(sin(dot(mod(ci, 289.0), vec2(12.99, 78.23))) * 43758.54), h2 = fract(h1 * 57.31), h3 = fract(h1 * 131.7);                          // hoof divots
+              vec2 o = cf - (vec2(h2, h3) - 0.5) * 0.6; float sz = 0.10 + 0.10 * h3, dm = smoothstep(sz, sz * 0.45, length(o * vec2(1.0, 1.0 + 0.7 * h2))) * step(1.0 - (0.04 + 0.34 * wear + 0.16 * ffWet.x), h1); thin = max(thin, dm * 0.95 * smoothstep(34.0, 16.0, gd)); gSlope += o * dm * 2.2 * gNear; }
           }
           #endif
-          if (uLawn > 0.5) { vec2 r = vWP.xz / 9.0; band = step(0.5, fract((r.x + r.y) * 0.5)) * 2.0 - 1.0; tcol *= 1.0 + 0.06 * band; }
-          // unmown ground beyond the course: seasonal patches of olive, straw and longer dark grass at several scales
-          if (uRough > 0.5) { float mcA = texture2D(uMacro, vWP.xz / 820.0 + 0.21).r, mcB = texture2D(uMacro, vWP.xz / 23.0).r; float dry2 = smoothstep(0.40, 0.72, mcA * 0.55 + mac * 0.35 + mcB * 0.14), lush = smoothstep(0.52, 0.30, mac * 0.6 + mac2 * 0.4);
-            tcol = mix(tcol, vec3(dot(tcol, vec3(0.35, 0.55, 0.10))) * vec3(1.55, 1.24, 0.66), dry2 * 0.62); tcol *= 1.0 - 0.24 * lush; tcol *= 0.93 + 0.16 * mcB; }
-          else { float mcC = texture2D(uMacro, vWP.xz / 17.0 + 0.4).r; tcol = mix(tcol, tcol * vec3(1.16, 1.02, 0.80), smoothstep(0.50, 0.74, mac * 0.45 + mac2 * 0.3 + mcC * 0.25) * 0.55); tcol *= 0.95 + 0.10 * mcC; }   // drier crowns and thicker hollows in the turf itself
-          ffPud = uWetT * smoothstep(0.50, 0.72, mac2 * 0.55 + mac * 0.45); tcol *= 1.0 - 0.28 * ffPud; tcol = mix(tcol, vec3(dot(tcol, vec3(0.30, 0.59, 0.11))) * vec3(1.10, 1.0, 0.72), 0.30);
-          diffuseColor.rgb *= tcol;`)
-        .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
-          roughnessFactor = mix(roughnessFactor, 0.16, ffPud * 0.75);      // rain lying in the hollows catches the sky`)
+          if (uLawn > 0.5) { vec2 r = gp / 9.0; band = (smoothstep(0.47, 0.53, fract((r.x + r.y) * 0.5)) * 2.0 - 1.0) * 0.045; }
+          dry = clamp(dry, 0.0, 1.0);
+          vec3 gA = mix(vec3(0.052, 0.098, 0.026), vec3(0.086, 0.134, 0.036), n2.r), gB = vec3(0.172, 0.168, 0.066), gC = vec3(0.300, 0.245, 0.118);
+          vec3 tcol = mix(mix(gA, gB, smoothstep(0.30, 0.62, dry)), gC, smoothstep(0.60, 0.92, dry)) * uTint;
+          tcol *= mix(1.0, 0.42 + 0.74 * blade, 0.30 + 0.62 * gMid) * (0.88 + 0.26 * n3.r) * (0.92 + 0.16 * n1.g) * (1.0 + band);
+          tcol *= mix(1.0, 0.80 + 0.34 * n4.r, (0.4 + 0.6 * gLong) * gMid);
+          gWet = ffWet.x * ffRoomCover(vWP); ffPud = ffWet.y * ffRoomCover(vWP) * smoothstep(0.93, 0.985, gn.y) * smoothstep(0.60 - 0.05 * thin, 0.66, gPool(gp) + 0.05 * n4.r) * (uRough > 0.5 ? 1.0 : 0.75);
+          vec3 soil = gSoil(gp, gWet); thin = smoothstep(0.35, 0.75, thin * (0.70 + 0.6 * n4.g)); tcol = mix(tcol, soil, thin * 0.80 * open);
+          tcol *= 1.0 - 0.30 * gWet * (1.0 - thin);
+          if (ffQ2.z > 0.5 && ffWind.z > 0.02) { float wv = gN((gp - ffWind.xy * ffCam.w * 5.5) / 74.0).r, w2 = gN((gp - ffWind.xy * ffCam.w * 3.1) / 19.0 + 0.4).r; tcol *= 1.0 + (smoothstep(0.35, 0.75, wv * 0.65 + w2 * 0.35) - 0.45) * (0.10 + 0.20 * gLong) * ffWind.z * (1.0 - gWet * 0.5) * (1.0 - thin); }      // a gust crossing the grass
+          gSlope += (ffG1(gp / 9.3) * 0.10 * (0.4 + gLong) + ffG1(gp / 2.1) * 0.16 * (0.5 + 0.5 * gLong)) * gMid;
+          diffuseColor.rgb = tcol;`)
+        .replace("#include <roughnessmap_fragment>", `float roughnessFactor = mix(gRough, 0.62, gWet * 0.75); roughnessFactor = mix(roughnessFactor, 0.045, ffPud); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.42, ffPud);`)
         .replace("#include <normal_fragment_maps>", `
-          vec3 mapN = texture2D(normalMap, wuv).xyz * 2.0 - 1.0; mapN.xy *= normalScale * (1.0 - 0.7 * ffPud);
-          normal = ffPerturb(-vViewPosition, normal, mapN, wuv);`);
+          { vec3 mN = texture2D(normalMap, gp / 2.6).xyz * 2.0 - 1.0; vec2 sl = gSlope + mN.xy * normalScale * gNear * (1.0 - 0.8 * gHard); sl *= 1.0 - 0.97 * ffPud;
+            if (ffPud > 0.02) { sl += ffG1(gp * 0.9 - ffWind.xy * ffCam.w * 0.05) * 0.030 * ffWind.z * ffPud; if (ffWet.z > 0.01 && gd < 45.0) sl += ffRings(gp) * 0.32 * ffPud; }
+            normal = normalize((viewMatrix * vec4(normalize(gn + vec3(sl.x, 0.0, sl.y)), 0.0)).xyz); }`);
     };
-    m.customProgramCacheKey = () => "ffturf3";
+    m.customProgramCacheKey = () => "ffturf5";
     return m;
   }
 
@@ -438,13 +403,10 @@ const GFX = (() => {
     const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, metalness: 0, side: THREE.DoubleSide });
     m.onBeforeCompile = sh => { sh.uniforms.uTime = uTime;
       sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nuniform float uTime;").replace("#include <begin_vertex>", `#include <begin_vertex>
-        #ifdef USE_INSTANCING
-        float ph = instanceMatrix[3].x * 0.05 + instanceMatrix[3].z * 0.07;
-        #else
-        float ph = 0.0;
-        #endif
-        float sway = max(0.0, transformed.y - 3.0) * 0.012; transformed.x += sin(uTime * 1.3 + ph) * sway; transformed.z += sin(uTime * 0.9 + ph * 1.7) * sway * 0.6;`); };
-    m.customProgramCacheKey = () => "fftree"; return m; })());
+        #if defined( USE_FOG ) && defined( USE_INSTANCING )
+        transformed += (ffSway(instanceMatrix[3].xyz, max(0.0, transformed.y - 2.0) * 0.016, 0.010) * mat3(instanceMatrix)) / dot(instanceMatrix[1].xyz, instanceMatrix[1].xyz);
+        #endif`); };
+    m.customProgramCacheKey = () => "fftree"; FFR.kind(m, "leaf", { sat: 0.86 }); return m; })());
   /* ---------- race-course tree canopies (RACE SCENES ONLY) ----------
      The farm keeps its own trees (farm-trees.js) and the farm's palms keep treeGeo(): nothing above or in those files changed. For the race venues the old canopies were 6–9 separate
      noise-displaced spheres per tree (~600–700 triangles a tree, all of it also drawn into the shadow map). Now every gum / fig / plane / cypress is a bare trunk (+ limbs) plus 3–5 instances
@@ -492,9 +454,10 @@ const GFX = (() => {
     const m = new THREE.MeshStandardMaterial({ map: canopyTexture(), vertexColors: true, roughness: 0.9, metalness: 0 });          // opaque, front faces only
     m.onBeforeCompile = sh => { sh.uniforms.uTime = uTime;
       sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nuniform float uTime;").replace("#include <begin_vertex>", `#include <begin_vertex>
-        float ph = instanceMatrix[3].x * 0.05 + instanceMatrix[3].z * 0.07;
-        float sway = max(0.0, instanceMatrix[3].y - 3.0) * 0.012; transformed.x += sin(uTime * 1.3 + ph) * sway; transformed.z += sin(uTime * 0.9 + ph * 1.7) * sway * 0.6;`); LEAFV(sh); LEAFF(sh, false); };
-    m.customProgramCacheKey = () => "ffcanopy2"; return m; })());
+        #if defined( USE_FOG ) && defined( USE_INSTANCING )
+        transformed += (ffSway(instanceMatrix[3].xyz, max(0.0, instanceMatrix[3].y - 2.0) * 0.016, 0.020) * mat3(instanceMatrix)) / dot(instanceMatrix[1].xyz, instanceMatrix[1].xyz);
+        #endif`); LEAFV(sh); LEAFF(sh, false); };
+    m.customProgramCacheKey = () => "ffcanopy2"; FFR.kind(m, "leaf", { sat: 0.86 }); return m; })());
   function raceTrunkGeo(species, lo) {  // the old trunk and limbs of the species (same shapes, same colours), without the old blob canopies
     const key = "race_" + species + (lo ? "_lo" : ""); if (TREE[key]) return TREE[key];
     TLO = !!lo; const parts = [], r = rand(species.length * 977);
@@ -593,7 +556,7 @@ const GFX = (() => {
     const fl = new Float32Array(list.length * 3), F = (flowerHexes || [0xffffff]).map(lin);
     const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 });
     m.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute float bloom; attribute vec3 iFlower;").replace("#include <color_vertex>", "#include <color_vertex>\nvColor.xyz = mix(vColor.xyz, iFlower, bloom);"); };
-    m.customProgramCacheKey = () => "ffshrub";
+    m.customProgramCacheKey = () => "ffshrub"; FFR.kind(m, "leaf", { sat: 0.84 });
     const dm = new THREE.Object3D(), items = [];
     list.forEach((t, i) => { dm.position.set(t.x, t.y || 0, t.z); dm.rotation.set(0, t.rot != null ? t.rot : rr() * 6.28, 0); const s = t.s || 1; dm.scale.set(s, s * (0.85 + rr() * 0.3), s); dm.updateMatrix(); items.push({ m: dm.matrix.clone(), x: t.x, y: t.y || 0, z: t.z }); const c = t.flower != null ? lin(t.flower) : F[(rr() * F.length) | 0]; fl[i * 3] = c.r; fl[i * 3 + 1] = c.g; fl[i * 3 + 2] = c.b; });
     const ch = chunked(group, items, [geo, gl], m, { cell: 160, attrs: { iFlower: [3, fl] }, cy: 0.5, rad: 1.5, px: [30], size: 1.0, shadow: true, shadowLo: false, receive: true, name: "shrubs" });
@@ -611,7 +574,7 @@ const GFX = (() => {
     // far away (a post under ~12 px tall): two boxes in the same goose-neck outline
     const lo1 = new THREE.BoxGeometry(0.08, 1.1, 0.08); lo1.translate(0.5, 0.55, 0); const lo2 = new THREE.BoxGeometry(0.5, 0.07, 0.07); lo2.translate(0.25, 1.1, 0);
     RAIL.postLo = merge([lo1, lo2]);
-    RAIL.mat = new THREE.MeshStandardMaterial({ color: 0xf6f6f2, roughness: 0.32, metalness: 0.0 });
+    RAIL.mat = FFR.kind(new THREE.MeshStandardMaterial({ color: new THREE.Color(0.74, 0.74, 0.72), roughness: 0.32, metalness: 0.0 }), "rail");
     return RAIL;
   }
   // fn(s, off, out) → point; posts every ~3 m, a smooth rounded rail tube at 1.1 m
@@ -693,7 +656,7 @@ const GFX = (() => {
   }
   const crowdU = { uTime, uExcite: { value: 0 }, uFocus: { value: new THREE.Vector3() }, uRoar: { value: 0 }, uAnim: { value: 0 } };
   function crowdMat() {
-    const m = new THREE.MeshLambertMaterial({ vertexColors: true });
+    const m = FFR.kind(new THREE.MeshLambertMaterial({ vertexColors: true }), "none", { sat: 0.66 });
     m.onBeforeCompile = sh => {
       Object.assign(sh.uniforms, crowdU);
       sh.vertexShader = sh.vertexShader.replace("#include <common>", `#include <common>
@@ -817,6 +780,9 @@ const GFX = (() => {
     M.water = new THREE.MeshStandardMaterial({ color: 0x3d5a5a, roughness: 0.08, metalness: 0.4 });
     M.brick = new THREE.MeshStandardMaterial({ map: tex(256, 128, d => { for (let y = 0; y < 128; y++) for (let x = 0; x < 256; x++) { const row = Math.floor(y / 8), xx = (x + (row % 2) * 8) % 16, mortar = (y % 8 < 1 || xx < 1), v = fbm(x / 8, y / 8, 32, row, 2), k = (y * 256 + x) * 4; d[k] = mortar ? 200 : 150 + 50 * v; d[k + 1] = mortar ? 195 : 72 + 22 * v; d[k + 2] = mortar ? 185 : 52 + 16 * v; d[k + 3] = 255; } }), roughness: 0.9 });
     M.terracotta = new THREE.MeshStandardMaterial({ color: 0xa85a3c, roughness: 0.75 });
+    // each surface by its own rules (render-core.js), and nothing whiter than a real white wall
+    { const k = { concrete: "concrete", whiteConc: "concrete", whiteConcDS: "concrete", timber: "timber", steel: "steel", steelWhite: "metal", dark: "metal", roofMetal: "iron", asphalt: "asphalt", gravel: "gravel", sand: "gravel", water: "water", brick: "brick", terracotta: "tile", membrane: "cloth" }; for (const n in k) FFR.kind(M[n], k[n]); }
+    M.whiteConc.color.setScalar(1.0); M.whiteConcDS.color.setScalar(1.0); M.concrete.color.setRGB(0.70, 0.69, 0.66); M.steelWhite.color.setScalar(0.72); M.steelWhite.metalness = 0; M.roofMetal.metalness = 0.4; M.roofMetal.color.setRGB(0.70, 0.71, 0.72); M.asphalt.color.setRGB(0.165, 0.165, 0.170); M.gravel.color.setRGB(0.62, 0.53, 0.40); M.water.color.setRGB(0.020, 0.036, 0.032); M.water.metalness = 0; M.terracotta.color.setRGB(0.36, 0.13, 0.075); M.dark.color.setRGB(0.045, 0.05, 0.056); M.membrane.emissive.setRGB(0, 0, 0); M.membrane.color.setRGB(0.80, 0.80, 0.77); M.membrane.envMapIntensity = 1; M.membrane.defines.FF_LEAF = 5;
     return M;
   }
   // glass curtain wall: mullions, transoms, slightly varied panes, a little interior (some lit panels)
@@ -829,7 +795,7 @@ const GFX = (() => {
         d[k + 3] = 255; } }, { srgb: true });
     const rough = dataTex(256, 256, d => { for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) { const mull = (x % 32 < 2) || (y % 128 < 3), k = (y * 256 + x) * 4; d[k] = d[k + 1] = d[k + 2] = mull ? 150 : 14; d[k + 3] = 255; } });
     const m = new THREE.MeshStandardMaterial({ map: t, color: tint || 0xb8c8d4, roughness: 1, roughnessMap: rough, metalness: 0.75, envMapIntensity: 1.25 });
-    return GLASS[key] = m;
+    return GLASS[key] = FFR.kind(m, "glass", { set: { envMapIntensity: 1.0, metalness: 0.55 } });
   }
   // a box whose UVs are in metres / tile (for glass walls and facades)
   function wallBox(w, h, d, tile) {
@@ -837,7 +803,7 @@ const GFX = (() => {
     for (let i = 0; i < uv.count; i++) { const nx = Math.abs(N.getX(i)), ny = Math.abs(N.getY(i)); const a = nx > 0.5 ? P.getZ(i) : P.getX(i), b = ny > 0.5 ? P.getZ(i) : P.getY(i); uv.setXY(i, a / t, b / t); }
     return g;
   }
-  return { applyQuality, buildSky, setAtmosphere, envFor, fogRange, setWet, createRain, get atmo() { return A.p; }, get sunOffset() { return A.sunOff; }, get fogMul() { return A.fogMul; }, atmosphere: A, turfMaterial, turfTextures, plantTrees, treeGeo, shrubs, rail, crowd, update, chunked, addLOD, LODS, setCrowdAnim, get lodBias() { return lodBias; }, set lodBias(v) { lodBias = v; }, get horseBias() { return horseBias; }, AUTO, AUTO_STEPS, autoTick, autoReset, setAuto, applyPending, runtimeParams, mats, glassMat, wallBox, merge, paint, lin, fbm, pnoise, hash, rand, dataTex, QUALITY, q, uTime, crowdU, get envMap() { return envRT && envRT.texture; } };
+  return { applyQuality, buildSky, setAtmosphere, envFor, fogRange, setWet, createRain, get atmo() { return A.p; }, get sunOffset() { return A.sunOff; }, get fogMul() { return A.fogMul; }, atmosphere: A, turfMaterial, turfTextures, plantTrees, treeGeo, shrubs, rail, crowd, update, chunked, addLOD, LODS, setCrowdAnim, get lodBias() { return lodBias; }, set lodBias(v) { lodBias = v; }, get horseBias() { return horseBias; }, AUTO, AUTO_STEPS, autoTick, autoReset, setAuto, applyPending, runtimeParams, mats, glassMat, wallBox, merge, paint, lin, fbm, pnoise, hash, rand, dataTex, QUALITY, q, uTime, crowdU, get envMap() { return scene.environment; } };
 })();
 // start-up: sky + environment lighting, quality preset, and the original course's turf upgraded to the new material
 (function gfxInit() {

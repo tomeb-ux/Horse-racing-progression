@@ -161,7 +161,7 @@ const FARMTASKS = (() => {
     const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3)); geo.setAttribute("color", new THREE.Float32BufferAttribute(col, 3)); geo.setIndex(idx); geos.push(geo);
     const mat = new THREE.MeshLambertMaterial({ vertexColors: true }); mats.push(mat); const frame = new THREE.Mesh(geo, mat); frame.castShadow = true; g.add(frame);
     // the face: a canvas redrawn from the career
-    const cv = document.createElement("canvas"); cv.width = 768; cv.height = 360; const tex = new THREE.CanvasTexture(cv); tex.encoding = THREE.sRGBEncoding; tex.anisotropy = 4; const fm = new THREE.MeshBasicMaterial({ map: tex }); mats.push(fm);
+    const cv = document.createElement("canvas"); cv.width = 768; cv.height = 360; const tex = new THREE.CanvasTexture(cv); tex.encoding = THREE.sRGBEncoding; tex.anisotropy = 4; const fm = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.7 }); mats.push(fm);
     const pg = new THREE.PlaneGeometry(3.0, 1.46); geos.push(pg); const face = new THREE.Mesh(pg, fm); face.position.set(0, 1.78, 0.045); g.add(face);
     g.position.set(spot.x, y, spot.z); g.rotation.y = 0; g.name = "raceBoard"; F.scene.add(g); board = { g, geos, mats, tex, cv, ctx2: cv.getContext("2d") }; boardKey = ""; drawBoard();
   }

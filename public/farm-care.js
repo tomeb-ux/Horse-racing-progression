@@ -70,7 +70,7 @@ const FARMCARE = (() => {
     disposeBoards(); const st = F.world.stalls, n = st.length, CW = 256, CH = 200, cv = document.createElement("canvas"); cv.width = CW * n; cv.height = CH; const ctx2 = cv.getContext("2d");
     const pos = [], uv = [], idx = []; st.forEach((s, i) => { const x = s.x - 1.55, y = 1.25, z = s.door + 0.045, hw = 0.36, hh = 0.29, b = pos.length / 3; pos.push(x - hw, y - hh, z, x + hw, y - hh, z, x + hw, y + hh, z, x - hw, y + hh, z); const u0 = i / n, u1 = (i + 1) / n; uv.push(u0, 0, u1, 0, u1, 1, u0, 1); idx.push(b, b + 1, b + 2, b, b + 2, b + 3); });
     const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx);
-    const tex = new THREE.CanvasTexture(cv); tex.encoding = THREE.sRGBEncoding; tex.anisotropy = 4; const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.5, side: THREE.DoubleSide });
+    const tex = new THREE.CanvasTexture(cv); tex.encoding = THREE.sRGBEncoding; tex.anisotropy = 4; const mat = new THREE.MeshStandardMaterial({ map: tex, transparent: true, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.65 });
     const mesh = new THREE.Mesh(geo, mat); mesh.frustumCulled = false; mesh.name = "trainingBoards"; F.scene.add(mesh); boards = { mesh, tex, geo, mat, ctx2, CW, CH, n };
     refreshBoards();
   }

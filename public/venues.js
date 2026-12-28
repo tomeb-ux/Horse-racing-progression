@@ -33,7 +33,7 @@ const VENUES = (() => {
   const Q = {};
   const M = () => GFX.mats();
   let BOX = null;
-  const lam = c => new THREE.MeshLambertMaterial({ color: c });
+  const lam = c => FFR.kind(new THREE.MeshLambertMaterial({ color: c }), "none", { sat: 0.80 });
   const std = (c, r, m, extra) => new THREE.MeshStandardMaterial(Object.assign({ color: c, roughness: r == null ? 0.85 : r, metalness: m || 0 }, extra || {}));
 
   // ---------- frames and basic shapes ----------
@@ -147,7 +147,7 @@ const VENUES = (() => {
   // animated flags (cloth wave in the vertex shader)
   let FLAGMAT = {};
   function flag(S, x, y, z, hex, rotY) {
-    const key = hex; if (!FLAGMAT[key]) { const m = new THREE.MeshStandardMaterial({ color: hex, roughness: 0.7, side: THREE.DoubleSide }); m.onBeforeCompile = sh => { sh.uniforms.uTime = GFX.uTime; sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nuniform float uTime;").replace("#include <begin_vertex>", "#include <begin_vertex>\nfloat fx = position.x + 1.2; transformed.z += sin(uTime * 5.5 - fx * 2.2 + position.y) * 0.18 * fx; transformed.y -= fx * 0.05;"); }; m.customProgramCacheKey = () => "ffflag"; FLAGMAT[key] = m; }
+    const key = hex; if (!FLAGMAT[key]) { const m = new THREE.MeshStandardMaterial({ color: hex, roughness: 0.7, side: THREE.DoubleSide }); m.onBeforeCompile = sh => { sh.uniforms.uTime = GFX.uTime; sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nuniform float uTime;").replace("#include <begin_vertex>", "#include <begin_vertex>\nfloat fx = position.x + 1.2; float fw = 0.25 + ffWind.z; transformed.z += (sin(uTime * (3.0 + 2.5 * fw) - fx * 2.2 + position.y) * 0.16 + 0.05 * sin(uTime * 9.0 - fx * 5.0)) * fx * min(fw, 1.4); transformed.y -= fx * fx * 0.30 * max(0.0, 0.75 - fw);"); }; m.customProgramCacheKey = () => "ffflag"; FFR.kind(m, "cloth", { sat: 0.85 }); m.defines.FF_LEAF = 4; FLAGMAT[key] = m; }
     const p = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 6, 6), M().steelWhite); p.position.set(x, y + 3, z); S.add(p);
     const f = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 1.5, 8, 2), FLAGMAT[key]); f.position.set(x + 1.2, y + 5.1, z); f.rotation.y = rotY || 0; S.add(f);
   }
@@ -460,7 +460,7 @@ const VENUES = (() => {
     GFX.rail(G, pt, 0, lap, -31.4, true, false, { r: 0.06 });
     // the lake: an ellipse in the wide part of the infield, a stone edge, a fountain, rose beds round it
     const lx = C.cx + 40, lz = C.cz, ax = 70, az = 34;
-    const water = new THREE.Mesh(new THREE.CircleGeometry(1, 64), new THREE.MeshStandardMaterial({ color: 0x3f6b78, roughness: 0.06, metalness: 0.3, envMapIntensity: 1.3 }));
+    const water = new THREE.Mesh(new THREE.CircleGeometry(1, 64), FFR.kind(new THREE.MeshStandardMaterial({ color: new THREE.Color(0.022, 0.042, 0.040), roughness: 0.05, metalness: 0 }), "water"));
     water.rotation.x = -Math.PI / 2; water.scale.set(ax, az, 1); water.position.set(lx, 0.02, lz); water.receiveShadow = true; G.add(water);
     const edge = new THREE.Mesh(new THREE.RingGeometry(1, 1.05, 64), mm.concrete); edge.rotation.x = -Math.PI / 2; edge.scale.set(ax, az, 1); edge.position.set(lx, 0.03, lz); G.add(edge);
     { const fm = new THREE.MeshStandardMaterial({ color: 0xf4fbff, roughness: 0.2, transparent: true, opacity: 0.75, emissive: 0x334455 });
@@ -713,7 +713,7 @@ const VENUES = (() => {
       for (const [z, y0] of [[-6.85, 5.25], [-6.85, 4.6]]) for (let i = 0; i < nF; i++) { const u = i / (nF - 1), x = -L / 2 + u * L, sag = Math.sin(u * Math.PI * 4) * 0.12; dm.position.set(x, y0 - 0.35 + sag, z); dm.rotation.set(0, 0, Math.PI + (i % 2 ? 0.1 : -0.1)); dm.updateMatrix(); im.setMatrixAt(n, dm.matrix); im.setColorAt(n, new THREE.Color(cols[i % cols.length])); n++; }
       im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; im.frustumCulled = false; S.add(im);
     }
-    if (LK.water) { const lake = new THREE.Mesh(new THREE.CircleGeometry(1, 40), new THREE.MeshStandardMaterial({ color: 0x4f7f96, roughness: 0.12, metalness: 0.15 })); lake.rotation.x = -Math.PI / 2; lake.scale.set(70, 26, 1); lake.position.set(C.cx, 0.04, C.cz); G.add(lake); }
+    if (LK.water) { const lake = new THREE.Mesh(new THREE.CircleGeometry(1, 40), FFR.kind(new THREE.MeshStandardMaterial({ color: new THREE.Color(0.022, 0.040, 0.040), roughness: 0.05, metalness: 0 }), "water")); lake.rotation.x = -Math.PI / 2; lake.scale.set(70, 26, 1); lake.position.set(C.cx, 0.04, C.cz); G.add(lake); }
     G.userData.crowd = buildCrowd(G, spots, tr, rng, 60 + v, 0);
     return G;
   }
