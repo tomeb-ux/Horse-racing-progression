@@ -53,7 +53,7 @@ const FFR = (() => {
   function save() { try { if (Object.keys(over).length) localStorage.setItem("ff_gfx", JSON.stringify(over)); else localStorage.removeItem("ff_gfx"); } catch (e) {} }
   const listeners = [], ANI = new Set();                              // textures whose sharpness at a glancing angle follows the texture setting
   function apply() {
-    U.ffQ.value.x = S.get("mat"); U.ffQ.value.y = S.get("shadow"); U.ffQ.value.z = S.get("refl"); U.ffQ.value.w = S.get("veg"); U.ffQ2.value.x = S.get("atmos"); U.ffQ2.value.y = S.get("clouds"); U.ffQ2.value.z = S.get("wind"); U.ffQ2.value.w = S.get("tex");
+    U.ffQ.value.x = S.get("mat"); U.ffQ.value.y = S.get("shadow"); U.ffQ.value.z = S.get("refl"); U.ffQ.value.w = S.get("veg"); U.ffQ2.value.x = S.get("atmos"); U.ffQ2.value.y = S.get("clouds"); U.ffQ2.value.w = S.get("tex");
     const an = Math.min([1, 4, 8, 16][S.get("tex")], typeof renderer !== "undefined" ? renderer.capabilities.getMaxAnisotropy() : 1); for (const t of ANI) if (t && t.anisotropy !== an) { t.anisotropy = an; if (t.image) t.needsUpdate = true; }
     for (const f of listeners) { try { f(S); } catch (e) { console.error(e); } }
   }
@@ -121,9 +121,15 @@ const FFR = (() => {
     vec3 ffAirApply(vec3 c, vec3 wp, float nearF, float farF) {
       vec3 v = wp - ffCam.xyz; float d = length(v); if (ffAir.x + ffAir.y <= 0.0) return c; vec3 dir = v / max(d, 0.001);
       float k = ffAir.z, y0 = max(ffCam.y, 0.0), y1 = max(wp.y, 0.0), dy = y1 - y0, m = ffAir.y > 0.0 ? ffAir.y * d * (abs(dy * k) > 0.01 ? (exp(-y0 * k) - exp(-y1 * k)) / (dy * k) : exp(-y0 * k)) : 0.0;
-      vec3 tr = exp(-(ffAirT.xyz * ffAir.x * d + vec3(m)));
+      float hz = ffAir.x;
+      if (ffQ2.x > 1.5) {                                                    // Advanced: the air is not the same everywhere: haze and mist lie in slow drifting banks. Maximum adds smaller wisps close to the ground
+        vec2 q = (ffCam.xz + v.xz * 0.6) * 0.0021 - ffWind.xy * ffCam.w * 0.0012; float bk = texture2D(ffN1, q).r - 0.5; if (ffQ2.x > 2.5) bk = bk * 0.8 + (texture2D(ffN1, q * 5.3 + 0.4).r - 0.5) * 0.55 * exp(-y1 * 0.12);
+        hz *= 1.0 + 0.55 * bk; m *= max(0.25, 1.0 + 1.3 * bk); }
+      vec3 tr = exp(-(ffAirT.xyz * hz * d + vec3(m)));
       float edge = smoothstep(farF * 0.62, farF, d) * ffAir.w; tr *= 1.0 - edge;
       vec3 sky = ffSkyAt(normalize(vec3(dir.x, max(dir.y, 0.012) + 0.02, dir.z))) * ffAirT.w;
+      // the glow round the sun belongs to the far distance: over nearby ground it would only be a white veil
+      float gl = dot(sky, vec3(0.2627, 0.678, 0.0593)) * ffQ2.z; sky *= mix(1.0, 0.75 / max(gl, 0.75), smoothstep(0.35, 0.95, tr.g));
       return c * tr + sky * (1.0 - tr); }`;
   // surface kinds: each changes colour, roughness, metal and relief in its own way, from noise in world (or the object's own) space
   const LIB = DECL + SKYMAP + AIR + `
@@ -143,7 +149,7 @@ const FFR = (() => {
     #ifdef USE_FOG
       varying float fogDepth; ${V} uniform vec4 ffCam, ffWind, ffQ;
       // how far a plant leans and shakes at height h above its root: long gusts that travel with the wind, a quicker flutter on top (metres, world space)
-      vec3 ffSway(vec3 root, float h, float flut) { float t = ffCam.w, ph = dot(root.xz, ffWind.xy) * 0.075, g = 0.5 + 0.5 * sin(t * 0.85 - ph) , q = sin(t * 2.4 - ph * 2.3 + root.x * 0.7) , r = sin(t * 6.1 + root.z * 3.1 + h * 5.0); flut *= min(ffQ.w, 2.0) * 0.6; float a = ffWind.z * h * (ffQ.w < 0.5 ? 0.6 : 1.0); vec2 d = ffWind.xy * a * (0.35 + 0.75 * g + 0.22 * q) + vec2(-ffWind.y, ffWind.x) * a * 0.22 * sin(t * 1.7 + root.z * 0.5) + ffWind.xy * r * flut * ffWind.z; return vec3(d.x, 0.0, d.y); }
+      vec3 ffSway(vec3 root, float h, float flut) { float t = ffCam.w, ph = dot(root.xz, ffWind.xy) * 0.075, g = 0.5 + 0.5 * sin(t * 0.85 - ph) , q = sin(t * 2.4 - ph * 2.3 + root.x * 0.7) , r = sin(t * 6.1 + root.z * 3.1 + h * 5.0); flut *= (ffQ.w < 2.5 ? ffQ.w : 2.6) * 0.6; float a = ffWind.z * h * (ffQ.w < 0.5 ? 0.6 : 1.0); vec2 d = ffWind.xy * a * (0.35 + 0.75 * g + 0.22 * q) + vec2(-ffWind.y, ffWind.x) * a * 0.22 * sin(t * 1.7 + root.z * 0.5) + ffWind.xy * r * flut * ffWind.z; return vec3(d.x, 0.0, d.y); }
     #endif`;
   C.fog_vertex = `
     #ifdef USE_FOG
@@ -175,18 +181,27 @@ const FFR = (() => {
   C.tonemapping_pars_fragment = C.tonemapping_pars_fragment.replace(/vec3 CustomToneMapping\( vec3 color \) \{ return color; \}/, TONE + "\n vec3 CustomToneMapping( vec3 color ) { return ffAgx( toneMappingExposure * color ); }");
 
   // ---- shadows: near cascade + far cascade, tent filter (Medium) or a turned disc that widens with distance from the caster (High, Ultra)
-  { const a = C.shadowmap_pars_fragment, i0 = a.indexOf("float getShadow("), i1 = a.indexOf("vec2 cubeToUV("); let old = a.slice(i0, i1);
-    old = old.replace("float getShadow(", "float ffTent(").replace("if ( frustumTest ) {", "if ( frustumTest ) {");
-    C.shadowmap_pars_fragment = a.slice(0, i0) + old + `
+  { const a = C.shadowmap_pars_fragment, i0 = a.indexOf("float getShadow("), i1 = a.indexOf("vec2 cubeToUV(");
+    // written as short loops on purpose: the library's own filter is fifty unrolled look-ups in every shader, and preparing those was most of the start-up time
+    C.shadowmap_pars_fragment = a.slice(0, i0) + `
+      float ffTent(sampler2D map, vec2 size, vec2 uv, float z) {               // near: 4 × 4 texels under a tent, a smooth edge three texels wide
+        vec2 tx = 1.0 / size, f = fract(uv * size + 0.5); uv -= f * tx; float s = 0.0;
+for (int j = 0; j < 4; j++) { vec4 d; float y = float(j) - 1.0; for (int i = 0; i < 4; i++) d[i] = unpackRGBAToDepth(texture2D(map, uv + vec2(float(i) - 1.0, y) * tx)); s += dot(step(vec4(z), d), vec4(1.0 - f.x, 1.0, 1.0, f.x)) * (j == 0 ? 1.0 - f.y : j == 3 ? f.y : 1.0); }
+        return s / 9.0; }
+      float ffFour(sampler2D map, vec2 size, vec2 uv, float z) {               // distance: four texels, blended
+        vec2 tx = 1.0 / size, f = fract(uv * size - 0.5); uv -= (f - 0.0) * tx; float s = 0.0;
+        vec4 d; for (int i = 0; i < 4; i++) d[i] = unpackRGBAToDepth(texture2D(map, uv + vec2(i == 1 || i == 3 ? 1.0 : 0.0, i > 1 ? 1.0 : 0.0) * tx)); s = dot(step(vec4(z), d), vec4((1.0 - f.x) * (1.0 - f.y), f.x * (1.0 - f.y), (1.0 - f.x) * f.y, f.x * f.y));
+        return s; }
       float getShadow( sampler2D shadowMap, vec2 shadowMapSize, float shadowBias, float shadowRadius, vec4 shadowCoord ) {
-        #ifdef USE_FOG
-        if (ffQ.y > 2.5) {
-          vec3 c = shadowCoord.xyz / shadowCoord.w; c.z += shadowBias; if (c.x < 0.0 || c.x > 1.0 || c.y < 0.0 || c.y > 1.0 || c.z > 1.0) return 1.0;
+        vec3 c = shadowCoord.xyz / shadowCoord.w; c.z += shadowBias; if (c.x < 0.0 || c.x > 1.0 || c.y < 0.0 || c.y > 1.0 || c.z > 1.0) return 1.0;
+        #if defined( USE_FOG ) && defined( SHADOWMAP_TYPE_PCF )                 // High and Ultra: a turned disc; Ultra widens it with the distance from the caster
           float a = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) * 6.2831853, R = shadowRadius; vec2 tx = 1.0 / shadowMapSize;
           if (ffQ.y > 3.5) { float zb = 0.0, n = 0.0; for (int i = 0; i < 8; i++) { float f = float(i) + 0.5, r = sqrt(f / 8.0), t = f * 2.3999632 + a; float z = unpackRGBAToDepth(texture2D(shadowMap, c.xy + vec2(cos(t), sin(t)) * r * R * 1.6 * tx)); if (z < c.z) { zb += z; n += 1.0; } } if (n < 0.5) return 1.0; R *= clamp((c.z - zb / n) * ffSh.z * 0.35, 0.30, 1.7); }
-          R = max(R, 0.9); float s = 0.0; for (int i = 0; i < 14; i++) { float f = float(i) + 0.5, r = sqrt(f / 14.0), t = f * 2.3999632 + a; s += texture2DCompare(shadowMap, c.xy + vec2(cos(t), sin(t)) * r * R * tx, c.z); } return s / 14.0; }
+          R = max(R, 0.9); float s = 0.0; for (int i = 0; i < 14; i++) { float f = float(i) + 0.5, r = sqrt(f / 14.0), t = f * 2.3999632 + a; s += texture2DCompare(shadowMap, c.xy + vec2(cos(t), sin(t)) * r * R * tx, c.z); } return s / 14.0;
+        #else
+          return ffTent(shadowMap, shadowMapSize, c.xy, c.z);
         #endif
-        return ffTent(shadowMap, shadowMapSize, shadowBias, shadowRadius, shadowCoord); }
+      }
       ` + a.slice(i1); }
 
   // ---- lights: the sun is always the first directional light; the second shadow light (if any) only carries the far cascade
@@ -218,7 +233,7 @@ const FFR = (() => {
               if (ffSh.x > 0.5) {
                 vec2 e = abs(vDirectionalShadowCoord[ 0 ].xy - 0.5) * 2.0; float w = smoothstep(0.80, 0.97, max(e.x, e.y)), s0 = 1.0, s1 = 1.0;
                 if (w < 1.0) s0 = getShadow( directionalShadowMap[ 0 ], directionalLightShadow.shadowMapSize, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ 0 ] );
-                if (w > 0.0) { DirectionalLightShadow f = directionalLightShadows[ 1 ]; s1 = ffTent( directionalShadowMap[ 1 ], f.shadowMapSize, f.shadowBias, 1.0, vDirectionalShadowCoord[ 1 ] ); }
+                if (w > 0.0) { DirectionalLightShadow f = directionalLightShadows[ 1 ]; vec3 fc = vDirectionalShadowCoord[ 1 ].xyz / vDirectionalShadowCoord[ 1 ].w; fc.z += f.shadowBias; if (fc.z <= 1.0 && fc.x > 0.0 && fc.x < 1.0 && fc.y > 0.0 && fc.y < 1.0) s1 = ffFour( directionalShadowMap[ 1 ], f.shadowMapSize, fc.xy, fc.z ); }
                 ffSunVis = mix(s0, s1, w);
               } else
             #endif
@@ -273,7 +288,7 @@ const FFR = (() => {
         vec3 fp = vFFW;
       #endif
       float fd = length(vViewPosition); vec3 wn = inverseTransformDirection(normal, viewMatrix), wt = vec3(0.0); float soak = 0.6, sheet = 0.55;     // soak: how much darker when wet; sheet: how smooth the film of water is
-      vec2 pl = ffPlane(fp, wn); float near = 1.0 - smoothstep(6.0, 34.0, fd), mid = 1.0 - smoothstep(40.0, 160.0, fd);
+      vec2 pl = ffPlane(fp, wn); float near = 1.0 - smoothstep(6.0, ffQ.x < 1.5 ? 34.0 : ffQ.x < 2.5 ? 62.0 : 105.0, fd), mid = 1.0 - smoothstep(40.0, 160.0, fd);
       #ifdef FF_SATUR
         diffuseColor.rgb = mix(vec3(ffLum(diffuseColor.rgb)), diffuseColor.rgb, FF_SATUR);
       #endif
@@ -326,6 +341,7 @@ const FFR = (() => {
       #endif
       }
       diffuseColor.rgb *= 0.80 / max(0.80, max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)));                  // nothing in the world is whiter than fresh paint
+      wt *= ffQ.x < 1.5 ? 1.0 : ffQ.x < 2.5 ? 1.25 : 1.45;      // Detailed and Maximum: relief reads further away and a little deeper
       // rain: porous things darken, everything takes on a film of water; level places gather it
       if (ffWet.x > 0.003) { float op = ffRoomCover(vFFW), top = FF_SAT(wn.y * 0.75 + 0.45), w = ffWet.x * op * mix(0.45, 1.0, top); 
         diffuseColor.rgb *= 1.0 - soak * 0.62 * w; roughnessFactor = mix(roughnessFactor, min(roughnessFactor, 1.0 - 0.80 * sheet), w * (0.55 + 0.45 * top));

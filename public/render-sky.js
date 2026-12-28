@@ -61,7 +61,7 @@ const LIGHT = (() => {
     const tm = 0.055 + 0.05 * c + (p.tod === "early_morning" ? 0.03 : p.tod === "golden_hour" || p.tod === "late_afternoon" ? 0.02 : 0);
     const thr = sunThrough(el, tm), lum = thr[0] * 0.2627 + thr[1] * 0.678 + thr[2] * 0.0593, cov = c > 0.6 ? clamp((c - 0.6) / 0.4 * 0.35 + 0.65, 0, 1) : 0;    // cov: share of the sky under one unbroken deck
     // sunlight: strength from the air it has crossed, colour eased a little towards white (the eye, and a camera, adapt), and what the cloud lets through
-    const soft = 0.30 + 0.5 * cov, sc = thr.map(v => lerp(v / Math.max(lum, 1e-4), 1, soft)), direct = c > 0.6 ? [0.10, 0.045, 0.012][p.wx === "overcast" ? 0 : p.wx === "light_rain" ? 1 : 2] : 1 - 0.12 * c;
+    const soft = 0.30 + 0.5 * cov + 0.36 * clamp((8 - el) / 8, 0, 1) * (1 - cov), sc = thr.map(v => lerp(v / Math.max(lum, 1e-4), 1, soft)), direct = c > 0.6 ? [0.10, 0.045, 0.012][p.wx === "overcast" ? 0 : p.wx === "light_rain" ? 1 : 2] : 1 - 0.12 * c;
     let sunI = SUN0 * lum * direct * (el > 0 ? clamp(el / 3, 0.25, 1) : 0), sunC = sc.slice(), ldir = dir.slice();
     // the total light under a covered sky: a quarter of the clear day's, all of it from above
     const horizClear = SUN0 * lum * Math.max(0.05, dir[1]) + 0.5, greyL = 0.50 * horizClear * (p.wx === "rain" ? 0.62 : p.wx === "light_rain" ? 0.80 : 1) * 0.62 + 0.03;
@@ -72,7 +72,8 @@ const LIGHT = (() => {
     st.greyL = greyL; st.tm = tm;
     // average light of the sky on level ground (the same sums as the shader, coarse): for exposure and the few materials without an environment map
     st.skyAvg = skyMean(st); const E = sunI * Math.max(ldir[1], 0.03) + st.skyAvg[1] * 1.0; st.E = E;
-    st.expo = 0.86 * Math.pow(2.55 / Math.max(E, 0.05), 0.62) * (p.tod === "evening" ? 0.80 : p.tod === "dusk" ? 0.62 : 1);                               // exposure follows the light most of the way: dull days stay duller than bright ones
+    st.expo = 0.86 * Math.pow(2.55 / Math.max(E, 0.05), 0.62) * (p.tod === "evening" ? 0.80 : p.tod === "dusk" ? 0.62 : 1) * (p.wx === "rain" ? 0.82 : p.wx === "light_rain" ? 0.88 : p.wx === "overcast" ? 0.92 : 1);
+    st.glare = (1 - cov) * clamp((38 - el) / 26, 0, 1) * (night ? 0.5 : 1);                                                     // how much a low sun dazzles when looked at                               // exposure follows the light most of the way: dull days stay duller than bright ones
     st.haze = HAZE[p.wx] || HAZE.clear; if (p.tod === "early_morning") st.haze *= 1.5; if (p.tod === "golden_hour" || p.tod === "dusk") st.haze *= 1.25;
     st.mist = p.tod === "early_morning" ? (c > 0.85 ? 0.0010 : 0.0032) : p.wx === "rain" ? 0.0007 : p.wx === "light_rain" ? 0.0007 : 0;
     st.wet = p.wet || 0; st.rain = p.rain || 0; st.cloudShadow = c > 0.2 && c < 0.6 && el > 4 ? 0.62 : 0;
@@ -93,7 +94,7 @@ const LIGHT = (() => {
     const key = st.key; if (lutKey !== key) { lutKey = key; const u = lutMat.uniforms; u.sd.value.fromArray(st.dir); u.tm.value = st.tm; u.grey.value = st.cov; u.greyL.value = st.greyL; u.base.value.fromArray(st.base); u.glow.value.fromArray(st.glow); blit(lutScene, LUT); }
     let hit = cache.get(key); if (hit) { hit.t = ++tick; return hit; }
     hit = { lut: LUT, env: null, t: ++tick }; cache.set(key, hit);
-    if (cache.size > 6) { let ok = null, o = null; for (const [k, v] of cache) if (k !== key && !inUse(k) && (!o || v.t < o.t)) { o = v; ok = k; } if (o) { if (o.env) o.env.dispose(); cache.delete(ok); } }
+    if (cache.size > 5) { let ok = null, o = null; for (const [k, v] of cache) if (k !== key && !inUse(k) && (!o || v.t < o.t)) { o = v; ok = k; } if (o) { if (o.env) o.env.dispose(); cache.delete(ok); } }
     return hit;
   }
   let tick = 0; const scenes = new Set(), inUse = k => { for (const s of scenes) if (s.userData.ffLight && s.userData.ffLight.key === k) return true; return false; };
@@ -177,7 +178,7 @@ const LIGHT = (() => {
   function wetNow(scene, st) { const u = scene.userData, t = performance.now() / 1000; if (u.ffWetV == null || u.ffWetK !== st.p.tod + st.wx && !st.p.live) u.ffWetV = st.wet * 0.86; u.ffWetK = st.p.tod + st.wx; const dt = clamp(t - (u.ffWetT || t), 0, 0.2); u.ffWetT = t; u.ffWetV += (st.wet - u.ffWetV) * (st.wet > u.ffWetV ? dt / 45 : dt / 240); return u.ffWetV; }
   // the wind: one direction and strength for grass, leaves, flags, water, cloud, rain and hair, with gusts that come and go
   const WD = [0.86, 0.51], wv = { x: 0.86, z: 0.51, s: 0.5, g: 0.5 };
-  function wind(t, st) { const q = FFR.S.get("wind"), g = 0.5 + 0.28 * Math.sin(t * 0.31) + 0.16 * Math.sin(t * 0.83 + 1.7) + 0.06 * Math.sin(t * 2.1 + 0.4), a = 0.10 * Math.sin(t * 0.07); wv.x = WD[0] * Math.cos(a) - WD[1] * Math.sin(a); wv.z = WD[0] * Math.sin(a) + WD[1] * Math.cos(a); wv.g = g; wv.s = st.wind * (0.55 + 0.9 * g) * (q === 0 ? 0.35 : 1); return wv; }
+  function wind(t, st) { const q = FFR.S.get("wind"), g = 0.5 + 0.28 * Math.sin(t * 0.31) + 0.16 * Math.sin(t * 0.83 + 1.7) + 0.06 * Math.sin(t * 2.1 + 0.4), a = 0.10 * Math.sin(t * 0.07); wv.x = WD[0] * Math.cos(a) - WD[1] * Math.sin(a); wv.z = WD[0] * Math.sin(a) + WD[1] * Math.cos(a); wv.g = g; wv.s = st.wind * (0.55 + 0.9 * g) * (q === 0 ? 0.35 : q === 1 ? 1 : 1.25); return wv; }
   function reflOf(m) { return m; }
   function flushEnv() { for (const [, v] of cache) if (v.env) { v.env.dispose(); v.env = null; } for (const s of scenes) if (s.userData.ffLight) s.environment = envFor(s.userData.ffLight.p); cur = null; }
   return { apply, use, state, envFor, dome, wind: wv, PATH, sunAt, get cur() { return curSt; }, scenes, forget(scene) { scenes.delete(scene); if (cur === scene) cur = null; }, blit, rt: rtSize, HALF, cache, flushEnv, SUN0 };

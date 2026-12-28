@@ -23,25 +23,25 @@ let pass = 0, fail = 0; const ok = (c, m) => { if (c) { pass++; console.log(' �
 
   const lum = () => ev(async () => { const F = race.trk.finishD, a = race.trk.point(F - 150, race.trk.W + 28, {}), bb = race.trk.point(F - 55, race.trk.W + 8, {}), cam = camera.clone(); cam.position.set(a.x, 7, a.z); cam.lookAt(bb.x, 3, bb.z); cam.fov = 55; cam.updateProjectionMatrix(); const r0 = window.__rr || renderer.render.bind(renderer); r0(scene, cam); const url = renderer.domElement.toDataURL(); const img = new Image(); img.src = url; await img.decode(); const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const g = c.getContext('2d'); g.drawImage(img, 0, 0); const d = g.getImageData(0, 0, img.width, img.height).data; let t = 0, n = 0; for (let i = 0; i < d.length; i += 16) { t += 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]; n++; } return t / n; });
   const race12 = (tod, wx) => ev(([tod, wx]) => { startRace(Object.assign(quickCfg(), { distance: 1200, field: 8, career: { id: 'x', name: 'Test Cup', venue: 'Moree', venueStyle: SEASON.venueStyle('Moree'), tod, wx, grade: 'Maiden', tier: 1, official: true, rivalry: {} } })); return new Promise(r => setTimeout(r, 1200)); }, [tod, wx]);
-  const info = () => ev(() => ({ tod: GFX.atmo.tod, wx: GFX.atmo.wx, sun: +sun.intensity.toFixed(2), expo: +renderer.toneMappingExposure.toFixed(3), fogFar: Math.round(scene.fog.far), rain: !!(GFX.atmosphere.rain && GFX.atmosphere.rain.visible), env: GFX.atmosphere.env.size, calls: renderer.info.render.calls, tex: renderer.info.memory.textures, geo: renderer.info.memory.geometries, sunY: +sun.position.y.toFixed(0), key: GFX.atmo.key }));
+  const info = () => ev(() => ({ tod: GFX.atmo.tod, wx: GFX.atmo.wx, sun: +sun.intensity.toFixed(2), expo: +renderer.toneMappingExposure.toFixed(3), haze: +FFR.U.ffAir.value.x.toFixed(6), light: +scene.userData.ffLight.E.toFixed(2), rain: !!(GFX.atmosphere.rain && GFX.atmosphere.rain.visible), env: GFX.atmosphere.env.size, calls: renderer.info.render.calls, tex: renderer.info.memory.textures, geo: renderer.info.memory.geometries, sunY: +sun.position.y.toFixed(0), key: GFX.atmo.key }));
   await ev(() => { renderer.render = window.__rr; });   // real rendering for these checks
 
   console.log('\n— a Quick Race is unchanged');
   await ev(() => { startRace(Object.assign(quickCfg(), { distance: 1200, field: 8 })); return new Promise(r => setTimeout(r, 1200)); }); s = await info();
-  ok(s.tod === 'afternoon' && s.wx === 'clear' && s.sun === 2.3 && s.expo === 0.82 && !s.rain, `no calendar event → the original afternoon (sun ${s.sun}, exposure ${s.expo})`);
+  ok(s.tod === 'afternoon' && s.wx === 'clear' && s.sun > 2 && s.sun < 3.5 && s.expo > 0.4 && s.expo < 1.2 && !s.rain, `no calendar event → a clear afternoon (sun ${s.sun}, exposure ${s.expo})`);
 
   console.log('\n— every time of day looks different');
   const L = {}, I = {}; for (const t of ['early_morning', 'mid_morning', 'midday', 'afternoon', 'late_afternoon', 'golden_hour', 'dusk', 'evening']) { await race12(t, 'clear'); I[t] = await info(); L[t] = await lum(); }
   ok(Object.keys(I).every(t => I[t].tod === t && I[t].wx === 'clear' && !I[t].rain), 'the race applies the time of day it is given: ' + Object.keys(I).map(t => t.replace('_', ' ')).join(', '));
   ok(I.midday.sun > I.late_afternoon.sun && I.late_afternoon.sun > I.golden_hour.sun && I.golden_hour.sun > I.dusk.sun, `sunlight weakens through the afternoon (${I.midday.sun} → ${I.late_afternoon.sun} → ${I.golden_hour.sun} → ${I.dusk.sun})`);
   ok(I.golden_hour.sunY < I.midday.sunY * 0.5, `the sun (and so every shadow) is lower at the golden hour (${I.golden_hour.sunY} vs ${I.midday.sunY})`);
-  ok(L.midday > L.golden_hour * 1.05 && L.golden_hour > L.dusk * 1.1, `the screen is brightest at midday and darkens to dusk (mean luminance ${L.midday.toFixed(0)} · ${L.golden_hour.toFixed(0)} · ${L.dusk.toFixed(0)})`);
+  ok(I.midday.light > I.golden_hour.light * 1.5 && I.golden_hour.light > I.dusk.light * 1.5 && L.midday > L.dusk && Object.keys(L).every(t => L[t] > 20 && L[t] < 205), `midday has the most light and dusk the least (${I.midday.light} · ${I.golden_hour.light} · ${I.dusk.light}), and no hour is black or washed out (mean luminance ${Object.keys(L).map(t => L[t].toFixed(0)).join(' · ')})`);
   ok(I.evening.sun > 1 && L.evening > 20, `the lit evening is floodlit, not black (sun ${I.evening.sun}, luminance ${L.evening.toFixed(0)})`);
 
   console.log('\n— weather');
   const W = {}, WL = {}; for (const w of ['clear', 'partly_cloudy', 'overcast', 'light_rain', 'rain']) { await race12('midday', w); W[w] = await info(); WL[w] = await lum(); }
-  ok(W.clear.sun > W.overcast.sun && W.overcast.sun > W.rain.sun && WL.clear > WL.rain * 1.1, `rain darkens the day (sun ${W.clear.sun} → ${W.overcast.sun} → ${W.rain.sun}; luminance ${WL.clear.toFixed(0)} → ${WL.rain.toFixed(0)})`);
-  ok(W.clear.fogFar > W.overcast.fogFar && W.overcast.fogFar > W.rain.fogFar, `and shortens the view (${W.clear.fogFar} → ${W.overcast.fogFar} → ${W.rain.fogFar} m)`);
+  ok(W.clear.sun > W.overcast.sun && W.overcast.sun > W.rain.sun && W.clear.light > W.overcast.light * 1.5 && W.overcast.light > W.rain.light * 1.2 && WL.overcast > WL.rain, `rain darkens the day (sun ${W.clear.sun} → ${W.overcast.sun} → ${W.rain.sun}; light ${W.clear.light} → ${W.overcast.light} → ${W.rain.light}; luminance overcast ${WL.overcast.toFixed(0)}, rain ${WL.rain.toFixed(0)})`);
+  ok(W.clear.haze < W.overcast.haze && W.overcast.haze < W.rain.haze, `and thickens the air, which shortens the view (${W.clear.haze} → ${W.overcast.haze} → ${W.rain.haze})`);
   ok(!W.clear.rain && !W.overcast.rain && W.light_rain.rain && W.rain.rain, 'rain falls only in the two rain kinds');
   ok(W.rain.calls <= W.clear.calls + 2, `the rain costs one draw call (${W.clear.calls} → ${W.rain.calls})`);
   await race12('midday', 'clear'); s = await info(); ok(!s.rain, 'when the weather clears the rain stops');

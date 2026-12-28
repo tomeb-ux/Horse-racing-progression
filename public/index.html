@@ -859,7 +859,7 @@ function ribbonGeo(off0, off1, y0, y1, vScale, steps) {
     tube.position.y = 1.1; world.add(tube);
   });
   // grass surroundings
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(2800, 2800), new THREE.MeshStandardMaterial({ map: infieldTex, color: 0xc2ceb4, roughness: 1, metalness: 0 }));
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(2800, 2800, 14, 14), new THREE.MeshStandardMaterial({ map: infieldTex, color: 0xc2ceb4, roughness: 1, metalness: 0 }));
   ground.rotation.x = -Math.PI / 2; ground.position.y = -0.05; ground.receiveShadow = true; world.add(ground);
   // infield pond with a soft bank, plus a hedge line inside the rail
   const pond = new THREE.Mesh(new THREE.CircleGeometry(42, 40), FFR.kind(new THREE.MeshStandardMaterial({ color: new THREE.Color(0.022, 0.040, 0.038), roughness: 0.05, metalness: 0 }), "water"));

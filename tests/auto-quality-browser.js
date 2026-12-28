@@ -77,8 +77,8 @@ let pass = 0, fail = 0; const ok = (c, m) => { if (c) { pass++; console.log(' �
   ok(phys.same, `identical result at full quality and at the lowest AUTO level (finish order and times: ${phys.a}…)`);
   ok(errs.length === 0, 'no page errors' + (errs.length ? ': ' + errs.join(' | ') : ''));
 
-  // settings: Medium default for new players, a saved "high" migrates to Medium once (other settings and the career save untouched), the settings screen offers no High
-  console.log('\n— settings: Medium is the default and the maximum; a saved High migrates to Medium');
+  // settings: Medium default for new players, a saved "high" is honoured (High and Ultra came back with the graphics update), other settings and the career save untouched
+  console.log('\n— settings: Medium is the default; High and Ultra are there for whoever chooses them');
   const fresh = async seed => { const c = await b.newContext({ viewport: { width: 800, height: 450 } });
     await c.route(/cdnjs\.cloudflare\.com/, r => r.fulfill({ body: fs.readFileSync(__dirname + '/../public/vendor/three.min.js'), contentType: 'text/javascript' })); await c.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
     await c.addInitScript(sd => { if (!sessionStorage.getItem('__s')) { sessionStorage.setItem('__s', '1'); localStorage.setItem('ff_sound', 'false'); for (const k in sd) localStorage.setItem(k, sd[k]); } window.__noPresent = true; }, seed);
@@ -87,8 +87,8 @@ let pass = 0, fail = 0; const ok = (c, m) => { if (c) { pass++; console.log(' �
   const CAREER = JSON.stringify({ v: 4, stable: 'Keep Me', horses: [], cash: 123456 });
   const m0 = await fresh({}), m1 = await fresh({ ff_quality: '"high"', ff_crowd: '"light"', ff_cam: '2', ff_career: CAREER }), m2 = await fresh({ ff_quality: '"auto"' }), m3 = await fresh({ ff_quality: '"low"' }), m4 = await fresh({ ff_quality: '"bogus"' });
   ok(m0.q === 'medium' && m0.stored === null && m0.pr === 1.5 && m0.sh === 2048, `a new player starts on Medium (render ×${m0.pr}, ${m0.sh} shadows); nothing is written until they change something`);
-  ok(m1.q === 'medium' && m1.stored === '"medium"' && m1.crowd === '"light"' && m1.cam === '2' && (() => { try { const c = JSON.parse(m1.career); return c.stable === 'Keep Me' && c.cash === 123456; } catch (e) { return false; } })(), 'a saved High becomes Medium (and is saved as Medium); the crowd and camera settings are untouched, and the career save keeps its stable name and cash (the game itself completes a hand-made minimal save on load)');
+  ok(m1.q === 'high' && m1.stored === '"high"' && m1.crowd === '"light"' && m1.cam === '2' && (() => { try { const c = JSON.parse(m1.career); return c.stable === 'Keep Me' && c.cash === 123456; } catch (e) { return false; } })(), 'a saved High stays High; the crowd and camera settings are untouched, and the career save keeps its stable name and cash (the game itself completes a hand-made minimal save on load)');
   ok(m2.q === 'auto' && m3.q === 'low' && m4.q === 'medium', `Auto stays Auto, Low stays Low, an unknown value becomes Medium (${m2.q} / ${m3.q} / ${m4.q})`);
-  ok(m0.chips.length === 3 && !m0.chips.some(c => /high/i.test(c)) && m0.chips.some(c => /^Medium.*\*$/.test(c)) && m1.chips.some(c => /^Medium.*\*$/.test(c)), `the graphics setting offers ${m0.chips.map(c => c.replace('*', '')).join(' | ')} (no High); Medium is the selected one`);
+  ok(m0.chips.length === 5 && m0.chips.some(c => /^Medium.*\*$/.test(c)) && m1.chips.some(c => /^High.*\*$/.test(c)), `the graphics setting offers ${m0.chips.map(c => c.replace('*', '')).join(' | ')} ; the saved choice is the selected one`);
   console.log(`\n${pass} passed, ${fail} failed`); await b.close(); process.exit(fail ? 1 : 0);
 })();

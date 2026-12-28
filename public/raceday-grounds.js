@@ -17,7 +17,7 @@ const RDGROUNDS = (() => {
   }
   function build() {
     if (G) return G; const lod0 = GFX.LODS.length, W = FARMWORLD, M = W.M, scene = new THREE.Scene(), B = new W.Batch(), col = [], r = rng(4711), bx = (m, x0, y0, z0, x1, y1, z1, c, o) => B.box(m, (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, x1 - x0, y1 - y0, z1 - z0, c, o);
-    const flat = (mat, w, d, x, z, y) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), mat); m.rotation.x = -Math.PI / 2; m.position.set(x, y, z); m.receiveShadow = true; scene.add(m); return m; };
+    const flat = (mat, w, d, x, z, y) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d, Math.max(1, Math.round(w / 200)), Math.max(1, Math.round(d / 200))), mat); m.rotation.x = -Math.PI / 2; m.position.set(x, y, z); m.receiveShadow = true; scene.add(m); return m; };
     flat(GFX.turfMaterial("ground", 0xd9dcc0), 3000, 1600, 260, 0, 0); const tk = L.track; flat(GFX.turfMaterial("track", 0xb4c7a0), 1400, tk.z1 - tk.z0, 420, (tk.z0 + tk.z1) / 2, 0.02);
     flat(GFX.turfMaterial("lawn", 0xc6d2ae), 70, 34, 72, 23, 0.008); flat(GFX.turfMaterial("lawn", 0xc6d2ae), 84, 8, 70, -20, 0.008);
     // the float park: a sealed lane, gravel bays, painted lines

@@ -156,7 +156,7 @@ const VENUES = (() => {
   // ---------- course surfaces common to both venues ----------
   function course(G, trk, o) {
     const pt = trk.point, W = trk.W, lap = trk.lap;
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(14000, 14000), GFX.turfMaterial("ground", o.groundTint || 0xa9b78e)); ground.rotation.x = -Math.PI / 2; ground.position.y = -0.06; ground.receiveShadow = true; G.add(ground);
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(14000, 14000, 56, 56), GFX.turfMaterial("ground", o.groundTint || 0xa9b78e)); ground.rotation.x = -Math.PI / 2; ground.position.y = -0.06; ground.receiveShadow = true; G.add(ground);
     let cx = 0, cz = 0; const poly = []; for (let s = 0; s < lap; s += 6) { const p = pt(s, -0.5, {}); poly.push([p.x, p.z]); cx += p.x; cz += p.z; } cx /= poly.length; cz /= poly.length;
     const shape = new THREE.Shape(poly.map(([x, z]) => new THREE.Vector2(x, -z)));
     const inf = new THREE.Mesh(new THREE.ShapeGeometry(shape, 1), GFX.turfMaterial("lawn", o.infieldTint || 0xb9c79f)); inf.rotation.x = -Math.PI / 2; inf.position.y = -0.03; inf.receiveShadow = true; G.add(inf);
