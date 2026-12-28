@@ -45,7 +45,9 @@ const VENUES = (() => {
       fn(s, off0, p); pos.push(p.x, y0, p.z); uv.push(s / 12, 0);
       fn(s, off1, p); pos.push(p.x, y1, p.z); uv.push(s / 12, vScale || 1);
     }
-    for (let i = 0; i < steps; i++) { const a = i * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
+    // a level ribbon must face the sky whichever way the course runs. (Left-handed courses came out facing the soil: Flemington's own turf was never drawn, only the plain ground below it.)
+    const down = y0 === y1 && (pos[8] - pos[2]) * (pos[3] - pos[0]) - (pos[6] - pos[0]) * (pos[5] - pos[2]) < 0;
+    for (let i = 0; i < steps; i++) { const a = i * 2; if (down) idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); else idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
     g.setIndex(idx); g.computeVertexNormals(); return g;
@@ -158,7 +160,8 @@ const VENUES = (() => {
     const pt = trk.point, W = trk.W, lap = trk.lap;
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(14000, 14000, 56, 56), GFX.turfMaterial("ground", o.groundTint || 0xa9b78e)); ground.rotation.x = -Math.PI / 2; ground.position.y = -0.06; ground.receiveShadow = true; G.add(ground);
     let cx = 0, cz = 0; const poly = []; for (let s = 0; s < lap; s += 6) { const p = pt(s, -0.5, {}); poly.push([p.x, p.z]); cx += p.x; cz += p.z; } cx /= poly.length; cz /= poly.length;
-    const shape = new THREE.Shape(poly.map(([x, z]) => new THREE.Vector2(x, -z)));
+    const under = []; for (let s = 0; s < lap; s += 6) { const p = pt(s, 0.6, {}); under.push(new THREE.Vector2(p.x, -p.z)); }                    // runs a little way in under the turf, so no strip of plain ground shows along the rail
+    const shape = new THREE.Shape(under);
     const inf = new THREE.Mesh(new THREE.ShapeGeometry(shape, 1), GFX.turfMaterial("lawn", o.infieldTint || 0xb9c79f)); inf.rotation.x = -Math.PI / 2; inf.position.y = -0.03; inf.receiveShadow = true; G.add(inf);
     const inside = (x, z) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [xi, zi] = poly[i], [xj, zj] = poly[j]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c; } return c; };
     const turf = GFX.turfMaterial("track", o.turfTint || 0xb4c7a0);
