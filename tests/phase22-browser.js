@@ -32,10 +32,10 @@ let pass = 0, fail = 0; const ok = (c, m) => { if (c) { pass++; console.log(' �
   const m0 = await p.evaluate(() => renderer.info.memory.geometries); for (let i = 0; i < 4; i++) await fx('midday', 'rain', false); const m1 = await p.evaluate(() => renderer.info.memory.geometries); ok(m1 <= m0 + 2, `four rainy races in a row leak no geometry (${m0} → ${m1})`);
   console.log('\n— farm puddles');
   await p.evaluate(() => { const looks = [{ type: 'bay', coat: '#7a4a28', face: 'star', socks: [0, 1, 0, 2] }]; const mk = i => ({ id: 'h' + i, name: 'H' + i, attrs: { top: 72, acc: 68, end: 66, spr: 70, rec: 64, tem: 62, agi: 63, sta: 65 }, pot: { top: 88, acc: 84, end: 82, spr: 86, rec: 78, tem: 76, agi: 74, sta: 80 }, look: looks[0], silk: '#d62828', silk2: '#f4f1ea', silkPat: 'hoops', born: 1, history: [] }); const C = { v: 3, seed: 7777, stable: 'S', horses: [mk(0)], active: 0, trophies: [], wins: 5, history: [], season: null, created: 1 }; SEASON.migrate(C); localStorage.setItem('ff_career', JSON.stringify(C)); CAREER.load(); SCENES.enter('farm', { instant: true }); });
-  await sleep(800); const pud = async (tod, wx) => p.evaluate(([tod, wx]) => { FARM._test.atmo(tod, wx); const P = WEATHERFX.puddles; return { has: !!P, vis: P ? P.visible : null, n: P ? P.count : 0 }; }, [tod, wx]);
-  let q = await pud('midday', 'rain'); ok(q.has && q.vis && q.n === 16, `rain leaves puddles on the farm (${q.n}, one instanced mesh)`);
+  await sleep(800); const pud = async (tod, wx) => p.evaluate(([tod, wx]) => { FARM._test.atmo(tod, wx); const P = WEATHERFX.puddles; return { has: !!P, vis: !!P && !!P.userData.wanted && FFR.U.ffWet.value.y > 0.02, discs: !!P && P.visible, water: +FFR.U.ffWet.value.y.toFixed(2) }; }, [tod, wx]);      // the water lies in the hollows of the ground itself (farm-ground.js); the old discs stay hidden
+  let q = await pud('midday', 'rain'); ok(q.has && q.vis && !q.discs, `rain leaves water standing in the hollows of the farm's ground (${q.water})`);
   q = await pud('midday', 'clear'); ok(q.has && q.vis === false, 'a dry day hides them');
-  q = await pud('midday', 'light_rain'); ok(q.vis, 'light rain too');
+  q = await pud('midday', 'light_rain'); ok(q.vis, `light rain too (${q.water})`);
   await p.evaluate(() => { SCENES.enter('menu'); }); await sleep(600); ok(await p.evaluate(() => true), 'leaving the farm is clean');
   ok(errs.length === 0, 'no page errors: ' + errs.slice(0, 3).join(' | '));
   await b.close(); console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

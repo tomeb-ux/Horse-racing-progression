@@ -43,7 +43,8 @@ let pass = 0, fail = 0; const ok = (c, m) => { if (c) { pass++; console.log(' �
   ok(W.clear.sun > W.overcast.sun && W.overcast.sun > W.rain.sun && W.clear.light > W.overcast.light * 1.5 && W.overcast.light > W.rain.light * 1.2 && WL.overcast > WL.rain, `rain darkens the day (sun ${W.clear.sun} → ${W.overcast.sun} → ${W.rain.sun}; light ${W.clear.light} → ${W.overcast.light} → ${W.rain.light}; luminance overcast ${WL.overcast.toFixed(0)}, rain ${WL.rain.toFixed(0)})`);
   ok(W.clear.haze < W.overcast.haze && W.overcast.haze < W.rain.haze, `and thickens the air, which shortens the view (${W.clear.haze} → ${W.overcast.haze} → ${W.rain.haze})`);
   ok(!W.clear.rain && !W.overcast.rain && W.light_rain.rain && W.rain.rain, 'rain falls only in the two rain kinds');
-  ok(W.rain.calls <= W.clear.calls + 2, `the rain costs one draw call (${W.clear.calls} → ${W.rain.calls})`);
+  const rc = await ev(() => { const r = GFX.atmosphere.rain, one = () => { renderer.render(scene, camera); return renderer.info.render.calls; }; const w = one(); r.visible = false; const o = one(); r.visible = true; return [o, w]; });     // the same frame with and without it: off-screen things are no longer drawn, so two different moments cannot be compared
+  ok(rc[1] - rc[0] >= 1 && rc[1] - rc[0] <= 2, `the rain costs at most two draw calls, streaks and splashes (${rc[0]} → ${rc[1]})`);
   await race12('midday', 'clear'); s = await info(); ok(!s.rain, 'when the weather clears the rain stops');
 
   console.log('\n— the environment maps are cached and the memory is steady');

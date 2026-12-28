@@ -124,7 +124,7 @@ const POST = (() => {
     r.info.reset(); shadowCount.calls = shadowCount.tris = 0; const now = performance.now(), dt = Math.min(0.1, Math.max(0.001, (now - pT) / 1000)); pT = now; camera.updateMatrixWorld();
     const st = LIGHT.use(scene, camera), o = scene.userData.ffO || {}; if (st) shadows(scene, camera, st); else U.ffSh.value.x = 0;
     // the eye (and the camera) opens up indoors, over about a second
-    const md = mode(), inside = st && o.indoors ? o.indoors(camera) : 0, wantA = 1 + 1.15 * inside; adapt = scene !== pScene || now - POST.cutAt < 60 ? wantA : adapt + (wantA - adapt) * Math.min(1, dt * 1.8);
+    const md = mode(), inside = st && o.indoors ? o.indoors(camera) : 0, wantA = 1 + 1.7 * inside; adapt = scene !== pScene || now - POST.cutAt < 60 ? wantA : adapt + (wantA - adapt) * Math.min(1, dt * 1.8);
     // looking towards a low sun the picture stops down, as an eye or a camera does; the land in front keeps its colour instead of washing out
     let stop = 1; if (st && st.glare > 0) { _d.fromArray(st.dir); const e = camera.matrixWorld.elements, f = Math.max(0, -(e[8] * _d.x + e[9] * _d.y + e[10] * _d.z)); stop = 1 - 0.58 * st.glare * f * f * (1 - 0.8 * inside); }
     if (st) r.toneMappingExposure = st.expo * adapt * stop * (o.expo || 1); else if (o.lamp) r.toneMappingExposure = o.lamp; U.ffQ2.value.z = r.toneMappingExposure;      // rooms lit by their own lamps say how bright they are
